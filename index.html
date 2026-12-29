@@ -1,0 +1,2598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Étoile — Live Device Inventory</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#080f1e;--bg2:#0d1526;--bg3:#111d33;--card:#152035;--card2:#1a2840;
+  --border:#1e3050;--border2:#253a5e;
+  --gold:#f5a623;--gold2:#e8941a;--gold-glow:rgba(245,166,35,.18);
+  --blue:#3b82f6;--blue2:#2563eb;--cyan:#22d3ee;
+  --green:#22c55e;--red:#ef4444;--purple:#a855f7;--orange:#fb923c;
+  --text:#dde4f0;--text2:#7a8aaa;--text3:#3d4f6e;
+  --mono:'JetBrains Mono',monospace;
+  --sans:'Sora',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
+
+/* ─── LAYOUT ─── */
+.shell{display:flex;min-height:100vh;}
+.sidebar{width:230px;flex-shrink:0;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:200;}
+.main{margin-left:230px;flex:1;display:flex;flex-direction:column;min-height:100vh;}
+
+/* ─── SIDEBAR ─── */
+.s-logo{padding:18px 16px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;}
+.s-logo-icon{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--gold),var(--gold2));display:flex;align-items:center;justify-content:center;font-size:17px;box-shadow:0 0 18px var(--gold-glow);}
+.s-logo-text{font-size:14px;font-weight:700;letter-spacing:.3px;}
+.s-logo-sub{font-size:9px;color:var(--text3);letter-spacing:1.2px;text-transform:uppercase;margin-top:1px;}
+.s-section{padding:10px 10px 0;}
+.s-label{font-size:9px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--text3);padding:0 6px;margin-bottom:5px;}
+.s-item{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:500;color:var(--text2);margin-bottom:1px;transition:all .18s;border:1px solid transparent;user-select:none;}
+.s-item:hover{background:var(--card);color:var(--text);}
+.s-item.active{background:linear-gradient(135deg,rgba(245,166,35,.18),rgba(59,130,246,.1));color:var(--gold);border-color:rgba(245,166,35,.22);}
+.s-item .ico{font-size:14px;width:18px;text-align:center;}
+.s-badge{margin-left:auto;font-size:9px;font-family:var(--mono);background:var(--bg3);color:var(--text3);padding:1px 6px;border-radius:8px;}
+.s-item.active .s-badge{background:rgba(245,166,35,.18);color:var(--gold);}
+.s-branches{max-height:280px;overflow-y:auto;padding:0 10px 10px;}
+.s-branches::-webkit-scrollbar{width:3px;}
+.s-branches::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px;}
+.s-foot{margin-top:auto;padding:12px 14px;border-top:1px solid var(--border);font-size:10px;color:var(--text3);display:flex;align-items:center;gap:6px;}
+.s-foot .dot{width:5px;height:5px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green);}
+
+/* ─── TOPBAR ─── */
+.topbar{height:55px;background:var(--bg2);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 22px;gap:14px;position:sticky;top:0;z-index:100;}
+.tb-title{font-size:15px;font-weight:700;}
+.tb-crumb{font-size:11px;color:var(--text3);}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:10px;}
+.search-wrap{display:flex;align-items:center;gap:7px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:5px 11px;transition:.2s;}
+.search-wrap:focus-within{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-glow);}
+.search-wrap input{background:none;border:none;outline:none;color:var(--text);font-size:12px;width:150px;font-family:var(--sans);}
+.search-wrap input::placeholder{color:var(--text3);}
+.pill{display:flex;align-items:center;gap:5px;background:var(--bg3);border:1px solid var(--border);border-radius:7px;padding:4px 10px;font-size:11px;color:var(--text2);}
+.pill .live{width:5px;height:5px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);}
+
+/* ─── PAGES ─── */
+.page{display:none;padding:22px;animation:fadeUp .22s ease;}
+.page.active{display:block;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+
+/* ─── KPI CARDS ─── */
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:18px;position:relative;overflow:hidden;transition:.2s;cursor:default;}
+.kpi:hover{transform:translateY(-2px);box-shadow:0 8px 30px rgba(0,0,0,.4);}
+.kpi::after{content:'';position:absolute;top:0;left:0;right:0;height:2px;}
+.kpi.g .kpi::after,.kpi.g::after{background:linear-gradient(90deg,var(--gold),var(--gold2));}
+.kpi.b::after{background:linear-gradient(90deg,var(--blue),var(--cyan));}
+.kpi.gr::after{background:linear-gradient(90deg,var(--green),#16a34a);}
+.kpi.p::after{background:linear-gradient(90deg,var(--purple),#7c3aed);}
+.kpi-ico{font-size:20px;margin-bottom:10px;}
+.kpi-val{font-size:30px;font-weight:700;font-family:var(--mono);line-height:1;}
+.kpi.g .kpi-val{color:var(--gold);}
+.kpi.b .kpi-val{color:var(--blue);}
+.kpi.gr .kpi-val{color:var(--green);}
+.kpi.p .kpi-val{color:var(--purple);}
+.kpi-lbl{font-size:11px;color:var(--text2);margin-top:4px;font-weight:500;}
+
+/* ─── SECTION CARDS ─── */
+.card{background:var(--card);border:1px solid var(--border);border-radius:13px;overflow:hidden;margin-bottom:18px;}
+.card-head{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--border);}
+.card-title{font-size:13.5px;font-weight:700;}
+.card-sub{font-size:10.5px;color:var(--text2);margin-top:1px;}
+.chead-right{display:flex;align-items:center;gap:8px;}
+
+/* ─── BUTTONS ─── */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;border:none;font-family:var(--sans);transition:all .18s;user-select:none;}
+.btn-gold{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a0e00;}
+.btn-gold:hover{box-shadow:0 0 18px var(--gold-glow);transform:translateY(-1px);}
+.btn-outline{background:transparent;color:var(--text2);border:1px solid var(--border2);}
+.btn-outline:hover{border-color:var(--gold);color:var(--gold);}
+.btn-red{background:rgba(239,68,68,.12);color:var(--red);border:1px solid rgba(239,68,68,.2);}
+.btn-red:hover{background:rgba(239,68,68,.22);}
+.btn-green{background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.2);}
+.btn-green:hover{background:rgba(34,197,94,.22);}
+.btn-sm{padding:4px 10px;font-size:11px;}
+.btn-xs{padding:3px 8px;font-size:10px;border-radius:6px;}
+.btn-icon{padding:6px 8px;}
+
+/* ─── TABLE ─── */
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;}
+thead tr{background:var(--bg3);}
+th{padding:9px 14px;text-align:left;font-size:9.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--text3);white-space:nowrap;}
+td{padding:9px 14px;font-size:12.5px;border-bottom:1px solid rgba(30,48,80,.5);vertical-align:middle;}
+tbody tr:hover{background:rgba(255,255,255,.018);}
+tbody tr:last-child td{border-bottom:none;}
+
+/* ─── EDITABLE CELL ─── */
+.editable{cursor:pointer;border-radius:5px;padding:3px 6px;margin:-3px -6px;transition:background .15s;}
+.editable:hover{background:rgba(245,166,35,.1);outline:1px solid rgba(245,166,35,.3);}
+.editable:focus{outline:2px solid var(--gold);background:var(--bg3);cursor:text;}
+
+/* ─── INLINE INPUT ─── */
+.cell-input{background:var(--bg3);border:1.5px solid var(--gold);border-radius:6px;color:var(--text);font-size:12px;font-family:var(--sans);padding:4px 8px;width:100%;outline:none;}
+
+/* ─── IP CHIP ─── */
+.ip-chip{font-family:var(--mono);font-size:10.5px;color:var(--cyan);background:rgba(34,211,238,.08);padding:2px 8px;border-radius:4px;display:inline-block;}
+.dash{color:var(--text3);}
+
+/* ─── TAGS ─── */
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:10px;padding:2px 8px;border-radius:4px;font-weight:600;}
+.tag-green{background:rgba(34,197,94,.12);color:var(--green);}
+.tag-blue{background:rgba(59,130,246,.12);color:var(--blue);}
+.tag-gold{background:rgba(245,166,35,.12);color:var(--gold);}
+.tag-red{background:rgba(239,68,68,.12);color:var(--red);}
+
+/* ─── ROW NUMBER ─── */
+.rn{font-family:var(--mono);font-size:10px;color:var(--text3);background:var(--bg3);border-radius:4px;padding:2px 6px;display:inline-block;}
+
+/* ─── BRANCH CARDS (grid) ─── */
+.branch-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;padding:18px;}
+.b-card{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:14px;cursor:pointer;transition:all .18s;position:relative;}
+.b-card:hover{border-color:var(--gold);box-shadow:0 0 16px var(--gold-glow);transform:translateY(-2px);}
+.b-card-name{font-size:13px;font-weight:700;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.b-card-count{font-size:22px;font-weight:700;font-family:var(--mono);}
+.b-card-sub{font-size:10px;color:var(--text2);margin-top:2px;}
+.b-prog{height:3px;background:var(--border);border-radius:2px;margin-top:10px;overflow:hidden;}
+.b-prog-fill{height:100%;border-radius:2px;}
+.b-card-del{position:absolute;top:8px;right:8px;opacity:0;transition:.15s;}
+.b-card:hover .b-card-del{opacity:1;}
+
+/* ─── DEVICE TYPE GRID ─── */
+.dt-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:18px;}
+.dt-card{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:16px;}
+.dt-ico{font-size:24px;margin-bottom:8px;}
+.dt-name{font-size:12px;font-weight:700;margin-bottom:4px;}
+.dt-count{font-size:22px;font-weight:700;font-family:var(--mono);color:var(--gold);}
+.dt-pct{font-size:10px;color:var(--text2);margin-top:2px;}
+
+/* ─── DETAIL PAGE ─── */
+.detail-hdr{display:flex;align-items:center;gap:12px;margin-bottom:18px;}
+.back-btn{display:flex;align-items:center;gap:5px;padding:7px 12px;background:var(--card);border:1px solid var(--border2);border-radius:8px;cursor:pointer;font-size:12px;color:var(--text2);transition:.18s;font-family:var(--sans);}
+.back-btn:hover{border-color:var(--gold);color:var(--gold);}
+.detail-meta{display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;}
+
+/* ─── FILTER TABS ─── */
+.ftabs{display:flex;gap:6px;flex-wrap:wrap;padding:12px 18px;border-bottom:1px solid var(--border);}
+.ftab{padding:5px 12px;border-radius:16px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid var(--border2);background:transparent;color:var(--text2);transition:.15s;font-family:var(--sans);}
+.ftab:hover,.ftab.active{border-color:var(--gold);background:rgba(245,166,35,.12);color:var(--gold);}
+
+/* ─── MINI KPIs ─── */
+.mini-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;}
+.mkpi{background:var(--card);border:1px solid var(--border);border-radius:11px;padding:14px;display:flex;align-items:center;gap:12px;}
+.mkpi-ico{width:38px;height:38px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;}
+.mkpi-ico.g{background:rgba(245,166,35,.14);}
+.mkpi-ico.b{background:rgba(59,130,246,.14);}
+.mkpi-ico.c{background:rgba(34,211,238,.14);}
+.mkpi-val{font-size:20px;font-weight:700;font-family:var(--mono);}
+.mkpi-val.g{color:var(--gold);}
+.mkpi-val.b{color:var(--blue);}
+.mkpi-val.c{color:var(--cyan);}
+.mkpi-lbl{font-size:10.5px;color:var(--text2);margin-top:2px;}
+
+/* ─── CHARTS ─── */
+.charts-row{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;margin-bottom:18px;}
+.bar-list{display:flex;flex-direction:column;gap:7px;padding:16px 18px;}
+.bar-row{display:flex;align-items:center;gap:10px;}
+.bar-lbl{font-size:11px;color:var(--text2);width:75px;flex-shrink:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bar-track{flex:1;height:18px;background:var(--bg3);border-radius:3px;overflow:hidden;}
+.bar-fill{height:100%;border-radius:3px;display:flex;align-items:center;justify-content:flex-end;padding-right:5px;transition:width .7s cubic-bezier(.23,1,.32,1);}
+.bar-fill span{font-size:9px;font-family:var(--mono);color:rgba(255,255,255,.6);}
+.bar-num{font-size:11px;font-family:var(--mono);color:var(--text3);width:22px;text-align:right;}
+
+.donut-wrap{display:flex;align-items:center;gap:16px;padding:16px 18px;}
+.d-legend{flex:1;display:flex;flex-direction:column;gap:8px;}
+.d-legend-item{display:flex;align-items:center;gap:7px;}
+.d-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0;}
+.d-lbl{font-size:10.5px;color:var(--text2);flex:1;}
+.d-val{font-size:10.5px;font-family:var(--mono);color:var(--text);}
+
+/* ─── BUBBLE CHART ─── */
+.bubble-section{padding:18px 20px 20px;}
+.bubble-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;}
+.bubble-legend{display:flex;align-items:center;gap:16px;flex-wrap:wrap;}
+.bubble-legend-item{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--text2);}
+.bubble-legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+#bubbleCanvas{display:block;width:100%;border-radius:8px;background:rgba(8,15,30,.5);}
+.bubble-tooltip{
+  position:fixed;z-index:9999;
+  background:var(--bg2);border:1px solid var(--border2);
+  border-radius:10px;padding:10px 14px;pointer-events:none;
+  font-size:11.5px;line-height:1.7;opacity:0;transition:opacity .15s;
+  box-shadow:0 8px 32px rgba(0,0,0,.5);
+  min-width:160px;
+}
+.bubble-tooltip.visible{opacity:1;}
+.bt-branch{font-weight:700;font-size:13px;color:var(--text);margin-bottom:4px;}
+.bt-row{display:flex;justify-content:space-between;gap:16px;font-size:11px;}
+.bt-label{color:var(--text3);}
+.bt-val{color:var(--gold);font-family:var(--mono);font-weight:600;}
+
+/* ─── ENHANCED KPI ─── */
+.kpi-trend{font-size:9px;margin-top:6px;display:flex;align-items:center;gap:4px;}
+.kpi-trend.up{color:var(--green);}
+.kpi-trend.neutral{color:var(--text3);}
+.kpi-bar{height:3px;background:var(--border);border-radius:2px;margin-top:8px;overflow:hidden;}
+.kpi-bar-fill{height:100%;border-radius:2px;transition:width 1s cubic-bezier(.23,1,.32,1);}
+.kpi.g .kpi-bar-fill{background:linear-gradient(90deg,var(--gold),var(--gold2));}
+.kpi.b .kpi-bar-fill{background:linear-gradient(90deg,var(--blue),var(--cyan));}
+.kpi.gr .kpi-bar-fill{background:linear-gradient(90deg,var(--green),#16a34a);}
+.kpi.p .kpi-bar-fill{background:linear-gradient(90deg,var(--purple),#7c3aed);}
+@keyframes countUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.kpi-val.animating{animation:countUp .35s ease forwards;}
+
+/* ─── PIN MODAL ─── */
+.pin-modal{width:360px;}
+.pin-display{
+  display:flex;justify-content:center;gap:14px;margin:24px 0 20px;
+}
+.pin-dot{
+  width:18px;height:18px;border-radius:50%;
+  background:var(--border2);border:2px solid var(--border2);
+  transition:all .2s;
+}
+.pin-dot.filled{
+  background:var(--gold);border-color:var(--gold);
+  box-shadow:0 0 10px rgba(245,166,35,.6);
+  transform:scale(1.15);
+}
+.pin-dot.error{
+  background:var(--red);border-color:var(--red);
+  box-shadow:0 0 10px rgba(239,68,68,.6);
+}
+@keyframes pin-shake{
+  0%,100%{transform:translateX(0)}
+  20%{transform:translateX(-8px)}
+  40%{transform:translateX(8px)}
+  60%{transform:translateX(-6px)}
+  80%{transform:translateX(6px)}
+}
+.pin-display.shake{animation:pin-shake .4s ease;}
+.pin-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:10px;
+  max-width:240px;margin:0 auto;
+}
+.pin-key{
+  height:52px;border-radius:12px;
+  background:var(--bg3);border:1px solid var(--border2);
+  color:var(--text);font-size:20px;font-weight:700;
+  cursor:pointer;font-family:var(--mono);
+  transition:all .15s;display:flex;align-items:center;justify-content:center;
+  user-select:none;
+}
+.pin-key:hover{
+  background:var(--card2);border-color:var(--gold);
+  color:var(--gold);transform:translateY(-2px);
+  box-shadow:0 4px 16px rgba(245,166,35,.2);
+}
+.pin-key:active{transform:translateY(0) scale(.95);}
+.pin-key.del{font-size:16px;color:var(--text3);}
+.pin-key.del:hover{border-color:var(--red);color:var(--red);}
+.pin-key.zero{grid-column:2;}
+.pin-hint{text-align:center;font-size:10.5px;color:var(--text3);margin-top:14px;letter-spacing:.3px;}
+.pin-hint em{color:rgba(245,166,35,.5);font-style:normal;}
+.pin-attempts{text-align:center;font-size:11px;color:var(--red);margin-top:8px;min-height:16px;font-weight:600;}
+
+/* ─── MODAL ─── */
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1000;align-items:center;justify-content:center;backdrop-filter:blur(4px);}
+.modal-bg.open{display:flex;}
+.modal{background:var(--bg2);border:1px solid var(--border2);border-radius:16px;padding:28px;width:460px;max-width:95vw;animation:modalIn .2s ease;}
+@keyframes modalIn{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+.modal-title{font-size:16px;font-weight:700;margin-bottom:20px;display:flex;align-items:center;gap:9px;}
+.form-row{display:flex;flex-direction:column;gap:5px;margin-bottom:14px;}
+.form-label{font-size:11px;font-weight:600;color:var(--text2);letter-spacing:.3px;}
+.form-input{background:var(--bg3);border:1.5px solid var(--border2);border-radius:8px;color:var(--text);font-size:13px;font-family:var(--sans);padding:9px 12px;outline:none;transition:.18s;width:100%;}
+.form-input:focus{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-glow);}
+.modal-foot{display:flex;gap:9px;justify-content:flex-end;margin-top:20px;}
+
+/* ─── TOAST ─── */
+#toast{position:fixed;bottom:24px;right:24px;background:var(--card2);border:1px solid var(--border2);border-radius:10px;padding:12px 18px;font-size:12.5px;color:var(--text);z-index:2000;transform:translateY(80px);opacity:0;transition:.28s cubic-bezier(.23,1,.32,1);display:flex;align-items:center;gap:8px;box-shadow:0 8px 30px rgba(0,0,0,.5);}
+#toast.show{transform:translateY(0);opacity:1;}
+#toast .t-ico{font-size:16px;}
+
+/* ─── SEARCH HIGHLIGHT ─── */
+mark{background:rgba(245,166,35,.28);color:var(--gold);border-radius:2px;padding:0 1px;}
+
+/* ─── SCROLLBAR ─── */
+::-webkit-scrollbar{width:5px;height:5px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px;}
+
+/* ─── MISC ─── */
+.empty{text-align:center;padding:38px;color:var(--text3);font-size:12px;}
+.divider{height:1px;background:var(--border);margin:0;}
+.section-title{font-size:19px;font-weight:700;margin-bottom:4px;}
+.section-sub{font-size:12px;color:var(--text2);margin-bottom:18px;}
+.flex{display:flex;align-items:center;gap:8px;}
+
+/* ─── PRINT STYLES ─── */
+@media print {
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+
+  body { background: #fff !important; color: #1e293b !important; font-family: 'Segoe UI', Arial, sans-serif; margin: 0; }
+
+  .sidebar, .topbar, .back-btn, .btn, .ftabs, .chead-right,
+  #addDeviceBtn, .mkpi-ico, [onclick], .b-card-del { display: none !important; }
+
+  .shell { display: block; }
+  .main { margin-left: 0 !important; }
+
+  .page { display: none !important; padding: 0 !important; }
+  #page-detail { display: block !important; }
+
+  /* ── PRINT HEADER ── */
+  #printHeader {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    background: #1e293b !important;
+    color: #fff !important;
+    padding: 14px 20px;
+    margin-bottom: 16px;
+    border-radius: 0;
+    page-break-inside: avoid;
+  }
+  #printHeader .ph-logo {
+    display: flex; align-items: center; gap: 10px;
+  }
+  #printHeader .ph-star {
+    width: 36px; height: 36px; background: #f5a623;
+    border-radius: 8px; display: flex; align-items: center;
+    justify-content: center; font-size: 18px; font-weight: bold; color: #1e293b;
+  }
+  #printHeader .ph-brand { font-size: 16px; font-weight: 800; color: #fff; letter-spacing: 1px; }
+  #printHeader .ph-sub { font-size: 9px; color: #94a3b8; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 2px; }
+  #printHeader .ph-branch {
+    background: #f5a623; color: #1e293b; font-weight: 800;
+    font-size: 13px; padding: 6px 16px; border-radius: 6px;
+  }
+
+  /* ── PRINT KPI STRIP ── */
+  .mini-kpis {
+    display: grid !important;
+    grid-template-columns: repeat(3,1fr) !important;
+    gap: 10px !important;
+    margin-bottom: 14px !important;
+  }
+  .mkpi {
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 8px !important;
+    padding: 12px !important;
+    display: flex !important;
+    gap: 10px !important;
+  }
+  .mkpi-val { font-size: 20px !important; font-weight: 800 !important; }
+  .mkpi-val.g { color: #f5a623 !important; }
+  .mkpi-val.b { color: #3b82f6 !important; }
+  .mkpi-val.c { color: #0ea5e9 !important; }
+  .mkpi-lbl { font-size: 10px !important; color: #64748b !important; }
+
+  /* ── PRINT CARD ── */
+  .card {
+    background: #fff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px !important;
+    overflow: visible !important;
+    page-break-inside: auto;
+  }
+  .card-head {
+    background: #1e293b !important;
+    border-bottom: 3px solid #f5a623 !important;
+    padding: 10px 16px !important;
+    border-radius: 9px 9px 0 0 !important;
+  }
+  .card-title { color: #fff !important; font-size: 13px !important; font-weight: 700 !important; }
+  .card-sub { color: #94a3b8 !important; font-size: 10px !important; }
+
+  /* ── PRINT TABLE ── */
+  thead tr { background: #f1f5f9 !important; }
+  th {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    font-size: 9px !important;
+    padding: 8px 12px !important;
+    border-bottom: 2px solid #e2e8f0 !important;
+    text-transform: uppercase; letter-spacing: 0.8px;
+  }
+  td {
+    color: #1e293b !important;
+    font-size: 10px !important;
+    padding: 8px 12px !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+  }
+  tbody tr:nth-child(even) td { background: #f8fafc !important; }
+  tbody tr:nth-child(odd) td { background: #fff !important; }
+  .rn { background: #e2e8f0 !important; color: #64748b !important; font-size: 9px !important; }
+  .editable { border: none !important; background: transparent !important; outline: none !important; cursor: default !important; }
+  .dash { color: #cbd5e1 !important; }
+  .ip-chip { background: #e0f2fe !important; color: #0369a1 !important; font-size: 9px !important; padding: 1px 6px !important; border-radius: 3px !important; }
+
+  /* ── FOOTER TABLE ROW ── */
+  #printTableFooter { display: table-row !important; }
+
+  /* ── SIGNATURE BLOCK ── */
+  #printSigBlock {
+    display: grid !important;
+    grid-template-columns: repeat(4,1fr) !important;
+    gap: 0 !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 6px !important;
+    overflow: hidden !important;
+    margin-top: 14px !important;
+    page-break-inside: avoid;
+  }
+  .sig-cell {
+    padding: 12px 14px !important;
+    border-right: 1px solid #e2e8f0 !important;
+    background: #f8fafc !important;
+  }
+  .sig-cell:last-child { border-right: none !important; }
+  .sig-label { font-size: 8px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 24px; }
+  .sig-line { border-top: 1px solid #94a3b8; margin-bottom: 4px; }
+  .sig-name { font-size: 8px; color: #94a3b8; }
+
+  /* ── PAGE FOOTER ── */
+  #printFooter {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid #e2e8f0;
+    margin-top: 12px;
+    padding-top: 8px;
+    font-size: 8px;
+    color: #94a3b8;
+  }
+
+  /* ── HIDE SCREEN-ONLY ELEMENTS ── */
+  .no-print { display: none !important; }
+
+  /* ── PAGE BREAK ── */
+  tr { page-break-inside: avoid; }
+
+  @page {
+    size: A4;
+    margin: 12mm 14mm 14mm 14mm;
+  }
+}
+
+/* ═══════════════════════════════════════════
+   WALID SAMIR — SIGNATURE SYSTEM
+   ═══════════════════════════════════════════ */
+@keyframes shimmer        {0%{background-position:200% center}100%{background-position:-200% center}}
+@keyframes pulse-orb      {0%,100%{transform:scale(1) rotate(0deg);opacity:.8}50%{transform:scale(1.25) rotate(180deg);opacity:1}}
+@keyframes float-tag      {0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes border-spin    {0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+@keyframes glow-pulse     {0%,100%{box-shadow:0 0 12px rgba(245,166,35,.4),0 0 24px rgba(245,166,35,.15)}50%{box-shadow:0 0 22px rgba(245,166,35,.8),0 0 44px rgba(245,166,35,.3),0 0 66px rgba(245,166,35,.1)}}
+@keyframes text-appear    {0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:translateY(0)}}
+@keyframes scan-line      {0%{transform:translateY(-100%)}100%{transform:translateY(400%)}}
+@keyframes star-twinkle   {0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.6)}}
+
+/* ── SIDEBAR signature block ── */
+.sig-block-side{
+  padding:14px 12px 18px;
+  border-top:1px solid rgba(245,166,35,.2);
+  text-align:center;
+  position:relative;
+  overflow:hidden;
+  background:linear-gradient(180deg,transparent,rgba(245,166,35,.06),rgba(59,130,246,.03));
+}
+.sig-block-side::before{
+  content:'';position:absolute;inset:0;
+  background:repeating-linear-gradient(90deg,transparent,transparent 40px,rgba(245,166,35,.03) 40px,rgba(245,166,35,.03) 41px);
+  pointer-events:none;
+}
+.sig-scan{
+  position:absolute;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(245,166,35,.5),transparent);
+  animation:scan-line 4s linear infinite;
+  pointer-events:none;
+}
+.sig-stars{
+  display:flex;justify-content:center;gap:6px;margin-bottom:8px;
+}
+.sig-star{
+  font-size:7px;color:var(--gold);
+  animation:star-twinkle 1.5s ease-in-out infinite;
+}
+.sig-star:nth-child(2){animation-delay:.5s;}
+.sig-star:nth-child(3){animation-delay:1s;}
+
+.sig-orb-wrap{
+  position:relative;width:36px;height:36px;margin:0 auto 10px;
+}
+.sig-orb-ring{
+  position:absolute;inset:-4px;border-radius:50%;
+  border:1px solid transparent;
+  background:linear-gradient(var(--bg2),var(--bg2)) padding-box,
+             linear-gradient(135deg,var(--gold),transparent,var(--gold)) border-box;
+  animation:border-spin 4s linear infinite;
+}
+.sig-orb{
+  width:36px;height:36px;border-radius:50%;
+  background:radial-gradient(circle at 30% 30%,#ffe084,var(--gold),#8a4f00);
+  display:flex;align-items:center;justify-content:center;
+  font-size:16px;
+  animation:glow-pulse 2.8s ease-in-out infinite;
+  position:relative;z-index:1;
+}
+
+.sig-role{
+  font-size:7px;letter-spacing:2.5px;text-transform:uppercase;
+  color:var(--text3);margin-bottom:5px;
+}
+.sig-name-wrap{
+  position:relative;display:inline-block;
+}
+.sig-name-wrap::before,.sig-name-wrap::after{
+  content:'——';font-size:7px;color:rgba(245,166,35,.3);
+  vertical-align:middle;margin:0 4px;
+}
+.sig-name-animated{
+  font-size:13px;font-weight:700;letter-spacing:1px;
+  background:linear-gradient(90deg,#7a4a00,var(--gold),#fff5cc,#f5c842,var(--gold),#7a4a00);
+  background-size:300% auto;
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  animation:shimmer 3s linear infinite;
+}
+.sig-divider{
+  width:40px;height:1px;margin:8px auto 6px;
+  background:linear-gradient(90deg,transparent,rgba(245,166,35,.5),transparent);
+}
+.sig-copy{
+  font-size:7.5px;color:var(--text3);letter-spacing:.6px;
+  font-family:var(--mono);
+}
+.sig-copy em{color:rgba(245,166,35,.5);font-style:normal;}
+
+/* ── TOPBAR credit badge ── */
+.tb-credit{
+  display:flex;align-items:center;gap:8px;
+  padding:5px 13px 5px 6px;
+  background:linear-gradient(135deg,rgba(245,166,35,.12),rgba(245,166,35,.04),rgba(59,130,246,.06));
+  border:1px solid rgba(245,166,35,.25);
+  border-radius:24px;
+  cursor:default;
+  position:relative;overflow:hidden;
+  animation:float-tag 5s ease-in-out infinite;
+  transition:all .2s;
+}
+.tb-credit:hover{
+  background:linear-gradient(135deg,rgba(245,166,35,.2),rgba(245,166,35,.08));
+  border-color:rgba(245,166,35,.5);
+  transform:translateY(-1px);
+}
+.tb-credit::before{
+  content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;
+  background:linear-gradient(90deg,transparent,rgba(245,166,35,.12),transparent);
+  transition:left .5s;
+}
+.tb-credit:hover::before{left:100%;}
+.tb-credit-orb{
+  width:22px;height:22px;border-radius:50%;
+  background:radial-gradient(circle at 30% 30%,#ffe084,var(--gold),#8a4f00);
+  box-shadow:0 0 10px rgba(245,166,35,.7);
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;flex-shrink:0;
+  animation:pulse-orb 3s ease-in-out infinite;
+}
+.tb-credit-text{line-height:1.3;}
+.tb-credit-label{font-size:7px;letter-spacing:1.8px;text-transform:uppercase;color:var(--text3);}
+.tb-credit-name{font-size:11.5px;font-weight:700;letter-spacing:.4px;}
+.tb-credit-name span{
+  background:linear-gradient(90deg,var(--gold),#fff8e1,#f5c842,var(--gold));
+  background-size:300% auto;
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  animation:shimmer 2.5s linear infinite;
+}
+
+/* ── FOOTER CREDIT BANNER ── */
+.footer-credit{
+  padding:18px 28px;
+  background:linear-gradient(135deg,rgba(13,21,38,.98),rgba(21,32,53,1),rgba(13,21,38,.98));
+  border-top:1px solid transparent;
+  border-image:linear-gradient(90deg,transparent,rgba(245,166,35,.4),rgba(59,130,246,.2),rgba(245,166,35,.4),transparent) 1;
+  display:flex;align-items:center;justify-content:space-between;
+  gap:16px;flex-wrap:wrap;
+  position:relative;overflow:hidden;
+}
+.footer-credit::before{
+  content:'';position:absolute;inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 28px,rgba(245,166,35,.02) 28px,rgba(245,166,35,.02) 29px);
+  pointer-events:none;
+}
+.footer-credit::after{
+  content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(245,166,35,.6),rgba(59,130,246,.4),rgba(245,166,35,.6),transparent);
+}
+.fc-left{display:flex;align-items:center;gap:14px;position:relative;}
+.fc-avatar-wrap{position:relative;}
+.fc-avatar-ring{
+  position:absolute;inset:-5px;border-radius:50%;
+  border:1px solid transparent;
+  background:linear-gradient(var(--bg2),var(--bg2)) padding-box,
+             linear-gradient(135deg,var(--gold),rgba(59,130,246,.5),var(--gold)) border-box;
+  animation:border-spin 5s linear infinite;
+}
+.fc-avatar{
+  width:44px;height:44px;border-radius:50%;
+  background:radial-gradient(circle at 30% 30%,#ffe084,var(--gold),#8a4f00);
+  box-shadow:0 0 20px rgba(245,166,35,.5),0 0 40px rgba(245,166,35,.15);
+  display:flex;align-items:center;justify-content:center;
+  font-size:20px;flex-shrink:0;
+  animation:pulse-orb 3.5s ease-in-out infinite;
+  position:relative;z-index:1;
+}
+.fc-info{position:relative;}
+.fc-built{
+  font-size:7.5px;letter-spacing:2.5px;text-transform:uppercase;
+  color:var(--text3);margin-bottom:3px;
+}
+.fc-name{
+  font-size:20px;font-weight:700;letter-spacing:.8px;line-height:1;
+  background:linear-gradient(90deg,#7a4a00,var(--gold),#fff5cc,#f5c842,var(--gold),#7a4a00);
+  background-size:300% auto;
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  animation:shimmer 3.5s linear infinite;
+}
+.fc-sub{
+  font-size:9px;color:var(--text3);letter-spacing:1px;margin-top:3px;
+  font-family:var(--mono);
+}
+.fc-sub span{color:rgba(245,166,35,.5);}
+.fc-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;position:relative;}
+.fc-tag{
+  padding:5px 14px;border-radius:24px;font-size:8.5px;font-weight:600;
+  letter-spacing:1.2px;text-transform:uppercase;position:relative;overflow:hidden;
+  transition:all .2s;cursor:default;
+}
+.fc-tag::before{
+  content:'';position:absolute;inset:0;opacity:0;
+  background:linear-gradient(135deg,rgba(255,255,255,.1),transparent);
+  transition:opacity .2s;
+}
+.fc-tag:hover::before{opacity:1;}
+.fc-tag-gold{background:rgba(245,166,35,.1);color:var(--gold);border:1px solid rgba(245,166,35,.3);}
+.fc-tag-blue{background:rgba(59,130,246,.1);color:#93c5fd;border:1px solid rgba(59,130,246,.25);}
+.fc-tag-purple{background:rgba(168,85,247,.1);color:#d8b4fe;border:1px solid rgba(168,85,247,.25);}
+.fc-copy{
+  font-size:9px;color:var(--text3);letter-spacing:.5px;
+  font-family:var(--mono);
+  padding:4px 12px;
+  border:1px solid rgba(245,166,35,.12);
+  border-radius:12px;
+  background:rgba(245,166,35,.04);
+}
+.fc-copy em{color:rgba(245,166,35,.6);font-style:normal;}
+
+/* ── additional sig & footer elements ── */
+.sig-line-top{font-size:7.5px;letter-spacing:2px;text-transform:uppercase;color:var(--text3);margin-bottom:4px;}
+.sig-name{font-size:13px;font-weight:700;}
+.fc-tag-purple{background:rgba(168,85,247,.1);color:#d8b4fe;border:1px solid rgba(168,85,247,.25);}
+</style>
+</head>
+<body>
+
+<!-- ══════════════ SIDEBAR ══════════════ -->
+<div class="shell">
+<nav class="sidebar">
+  <div class="s-logo">
+    <div class="s-logo-icon">⭐</div>
+    <div>
+      <div class="s-logo-text">ÉTOILE</div>
+      <div class="s-logo-sub">Inventory</div>
+    </div>
+  </div>
+
+  <div class="s-section" style="margin-top:10px;">
+    <div class="s-label">Navigation</div>
+    <div class="s-item active" onclick="nav('overview')" id="nav-overview"><span class="ico">📊</span> Overview <span class="s-badge" id="nb-overview">—</span></div>
+    <div class="s-item" onclick="nav('branches')" id="nav-branches"><span class="ico">🏢</span> Branches <span class="s-badge" id="nb-branches">0</span></div>
+    <div class="s-item" onclick="nav('devices')" id="nav-devices"><span class="ico">💻</span> Device Types <span class="s-badge" id="nb-devices">0</span></div>
+  </div>
+
+  <div class="s-section" style="margin-top:14px;">
+    <div class="s-label">Quick Access</div>
+    <div class="s-branches" id="sideQuick"></div>
+  </div>
+
+  <div class="s-foot"><div class="dot"></div> Live &bull; Auto-saved</div>
+  <div class="sig-block-side">
+    <div class="sig-scan"></div>
+    <div class="sig-stars">
+      <span class="sig-star">★</span>
+      <span class="sig-star">✦</span>
+      <span class="sig-star">★</span>
+    </div>
+    <div class="sig-orb-wrap">
+      <div class="sig-orb-ring"></div>
+      <div class="sig-orb">✦</div>
+    </div>
+    <div class="sig-role">Designed &amp; Created by</div>
+    <div class="sig-name-wrap">
+      <span class="sig-name-animated">Walid Samir</span>
+    </div>
+    <div class="sig-divider"></div>
+    <div class="sig-copy"><em>©</em> 2025 · All Rights Reserved</div>
+  </div>
+</nav>
+
+<!-- ══════════════ MAIN ══════════════ -->
+<div class="main">
+  <div class="topbar">
+    <div>
+      <div class="tb-title" id="tbTitle">Overview Dashboard</div>
+      <div class="tb-crumb" id="tbCrumb">Étoile › Overview</div>
+    </div>
+    <div class="tb-right">
+      <div class="search-wrap">
+        <span style="font-size:13px;">🔍</span>
+        <input type="text" id="gSearch" placeholder="Search branches, devices, IPs…" oninput="globalSearch(this.value)">
+        <span id="searchClear" style="cursor:pointer;font-size:12px;color:var(--text3);display:none;" onclick="clearSearch()">✕</span>
+      </div>
+      <div class="pill"><div class="live"></div> Live Data</div>
+      <div class="tb-credit" title="Designed &amp; Created by Walid Samir">
+        <div class="tb-credit-orb">✦</div>
+        <div class="tb-credit-text">
+          <div class="tb-credit-label">Designed &amp; Created by</div>
+          <div class="tb-credit-name"><span>Walid Samir</span></div>
+        </div>
+      </div>
+      <button class="btn btn-gold btn-sm" onclick="openAddBranch()">＋ Add Branch</button>
+    </div>
+  </div>
+
+  <!-- ── OVERVIEW PAGE ── -->
+  <div class="page active" id="page-overview">
+    <div class="kpi-row">
+      <div class="kpi g">
+        <div class="kpi-ico">🏢</div>
+        <div class="kpi-val" id="kv-branches">0</div>
+        <div class="kpi-lbl">Total Branches</div>
+        <div class="kpi-bar"><div class="kpi-bar-fill" id="kb-branches" style="width:100%"></div></div>
+      </div>
+      <div class="kpi b">
+        <div class="kpi-ico">💻</div>
+        <div class="kpi-val" id="kv-devices">0</div>
+        <div class="kpi-lbl">Total Devices (Units)</div>
+        <div class="kpi-bar"><div class="kpi-bar-fill" id="kb-devices" style="width:0%"></div></div>
+      </div>
+      <div class="kpi gr">
+        <div class="kpi-ico">🌐</div>
+        <div class="kpi-val" id="kv-ips">0</div>
+        <div class="kpi-lbl">With IP Address</div>
+        <div class="kpi-bar"><div class="kpi-bar-fill" id="kb-ips" style="width:0%"></div></div>
+      </div>
+      <div class="kpi p">
+        <div class="kpi-ico">📦</div>
+        <div class="kpi-val" id="kv-qty">0</div>
+        <div class="kpi-lbl">Total QTY (كل الأجهزة)</div>
+        <div class="kpi-bar"><div class="kpi-bar-fill" id="kb-qty" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <div class="charts-row">
+      <!-- Bubble Chart -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">📊 Bubble Map — Inventory by Branch</div>
+            <div class="card-sub">حجم الفقاعة = إجمالي الكميات · لون = الكثافة · تفاعلي مع كل تغيير</div>
+          </div>
+          <span class="tag tag-gold" id="bubbleTotalTag">0 units</span>
+        </div>
+        <div class="bubble-section">
+          <canvas id="bubbleCanvas" height="260"></canvas>
+        </div>
+        <div id="bubbleTooltip" class="bubble-tooltip"></div>
+      </div>
+
+      <!-- Donut + Mini stats -->
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card" style="flex:1">
+          <div class="card-head">
+            <div><div class="card-title">Device Categories</div><div class="card-sub">Distribution by type</div></div>
+            <span class="tag tag-blue">All</span>
+          </div>
+          <div class="donut-wrap">
+            <svg width="110" height="110" viewBox="0 0 110 110" id="donutSvg"></svg>
+            <div class="d-legend" id="donutLegend"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div><div class="card-title">Top QTY Branches</div><div class="card-sub">بالكميات الفعلية</div></div>
+          </div>
+          <div class="bar-list" id="barChart" style="padding:12px 16px;gap:6px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div><div class="card-title">All Branches</div><div class="card-sub">Click branch name to view & edit devices</div></div>
+        <button class="btn btn-gold btn-sm" onclick="openAddBranch()">＋ Add Branch</button>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Branch Name</th><th>Devices (Lines)</th><th>Total QTY</th><th>IPs Configured</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead>
+          <tbody id="ovTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── BRANCHES PAGE ── -->
+  <div class="page" id="page-branches">
+    <div class="flex" style="margin-bottom:18px;justify-content:space-between;">
+      <div>
+        <div class="section-title">Branch Directory</div>
+        <div class="section-sub">Select a branch to view or edit its devices</div>
+      </div>
+      <button class="btn btn-gold" onclick="openAddBranch()">＋ Add Branch</button>
+    </div>
+    <div class="branch-grid" id="branchGrid" style="padding:0;"></div>
+  </div>
+
+  <!-- ── DEVICE TYPES PAGE ── -->
+  <div class="page" id="page-devices">
+    <div class="section-title">Device Types</div>
+    <div class="section-sub">Aggregated across all branches</div>
+    <div class="dt-grid" id="dtGrid"></div>
+  </div>
+
+  <!-- ── DETAIL PAGE ── -->
+  <div class="page" id="page-detail">
+
+    <!-- PRINT-ONLY HEADER -->
+    <div id="printHeader" style="display:none;">
+      <div class="ph-logo">
+        <div class="ph-star">*</div>
+        <div>
+          <div class="ph-brand">ETOILE GROUP</div>
+          <div class="ph-sub">IT Infrastructure - Device Inventory</div>
+        </div>
+      </div>
+      <div class="ph-branch" id="printBranchBadge">BRANCH</div>
+    </div>
+
+    <div class="detail-hdr">
+      <button class="back-btn" id="backBtn" onclick="nav('branches')">&#8592; Back</button>
+      <div style="flex:1;">
+        <div class="section-title" id="dBranchName">Branch</div>
+        <div class="detail-meta" id="dBranchMeta"></div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;" class="no-print">
+        <button class="btn btn-outline btn-sm" onclick="exportBranchCSV()" title="Export to CSV">
+          <span style="font-size:13px;">&#8595;</span> CSV
+        </button>
+        <button class="btn btn-sm" onclick="exportBranchExcel()" title="Export to Excel"
+          style="background:linear-gradient(135deg,#1a7a3c,#157a35);color:#fff;border:1px solid #22a84a;font-size:12px;padding:7px 14px;display:flex;align-items:center;gap:6px;border-radius:8px;cursor:pointer;font-family:var(--sans);font-weight:600;">
+          <span style="font-size:14px;">📊</span> Excel
+        </button>
+        <button class="btn" onclick="printBranch()"
+          style="background:linear-gradient(135deg,#1e293b,#334155);color:#fff;border:1px solid #475569;font-size:12px;padding:7px 14px;display:flex;align-items:center;gap:6px;border-radius:8px;cursor:pointer;font-family:var(--sans);">
+          <span style="font-size:14px;">&#128424;</span> Print
+        </button>
+        <button class="btn btn-gold btn-sm" onclick="exportPDF()">
+          <span style="font-size:14px;">&#128196;</span> Export PDF
+        </button>
+        <button class="btn btn-sm" onclick="confirmDeleteCurrentBranch()"
+          style="background:linear-gradient(135deg,rgba(239,68,68,.18),rgba(239,68,68,.1));color:#f87171;border:1px solid rgba(239,68,68,.35);font-size:12px;padding:7px 14px;display:flex;align-items:center;gap:6px;border-radius:8px;cursor:pointer;font-family:var(--sans);font-weight:600;transition:all .18s;"
+          onmouseover="this.style.background='linear-gradient(135deg,rgba(239,68,68,.32),rgba(239,68,68,.18))';this.style.borderColor='rgba(239,68,68,.6)'"
+          onmouseout="this.style.background='linear-gradient(135deg,rgba(239,68,68,.18),rgba(239,68,68,.1))';this.style.borderColor='rgba(239,68,68,.35)'"
+          title="Delete this branch permanently">
+          <span style="font-size:14px;">🗑️</span> Delete Branch
+        </button>
+      </div>
+    </div>
+
+    <div class="mini-kpis" style="grid-template-columns:repeat(4,1fr)">
+      <div class="mkpi"><div class="mkpi-ico g">&#128187;</div><div><div class="mkpi-val g" id="mk-total">0</div><div class="mkpi-lbl">Device Lines</div></div></div>
+      <div class="mkpi"><div class="mkpi-ico b">&#127760;</div><div><div class="mkpi-val b" id="mk-ips">0</div><div class="mkpi-lbl">With IP</div></div></div>
+      <div class="mkpi"><div class="mkpi-ico c">&#128221;</div><div><div class="mkpi-val c" id="mk-notes">0</div><div class="mkpi-lbl">With Notes</div></div></div>
+      <div class="mkpi"><div class="mkpi-ico" style="background:rgba(245,166,35,.14)">&#128230;</div><div><div class="mkpi-val" style="color:var(--gold)" id="mk-qty">0</div><div class="mkpi-lbl">Total QTY</div></div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div><div class="card-title" id="dTableTitle">Device List</div><div class="card-sub">Click any cell to edit inline &bull; Press Enter or click away to save</div></div>
+        <div class="chead-right">
+          <button class="btn btn-sm no-print" id="prevBranchBtn" onclick="goPrevBranch()"
+            style="background:linear-gradient(135deg,rgba(59,130,246,.18),rgba(34,211,238,.1));color:#93c5fd;border:1px solid rgba(59,130,246,.35);font-weight:600;display:flex;align-items:center;gap:6px;transition:all .18s;"
+            onmouseover="this.style.background='linear-gradient(135deg,rgba(59,130,246,.32),rgba(34,211,238,.18))';this.style.borderColor='rgba(59,130,246,.7)';this.style.color='#bfdbfe'"
+            onmouseout="this.style.background='linear-gradient(135deg,rgba(59,130,246,.18),rgba(34,211,238,.1))';this.style.borderColor='rgba(59,130,246,.35)';this.style.color='#93c5fd'"
+            title="Go to previous branch">
+            ← <span id="prevBranchName" style="font-family:var(--mono);font-size:10px;opacity:.7"></span> Back Branch
+          </button>
+          <button class="btn btn-gold btn-sm" id="addDeviceBtn" onclick="openAddDevice()">+ Add Device</button>
+          <button class="btn btn-sm no-print" id="nextBranchBtn" onclick="goNextBranch()"
+            style="background:linear-gradient(135deg,rgba(59,130,246,.18),rgba(34,211,238,.1));color:#93c5fd;border:1px solid rgba(59,130,246,.35);font-weight:600;display:flex;align-items:center;gap:6px;transition:all .18s;"
+            onmouseover="this.style.background='linear-gradient(135deg,rgba(59,130,246,.32),rgba(34,211,238,.18))';this.style.borderColor='rgba(59,130,246,.7)';this.style.color='#bfdbfe'"
+            onmouseout="this.style.background='linear-gradient(135deg,rgba(59,130,246,.18),rgba(34,211,238,.1))';this.style.borderColor='rgba(59,130,246,.35)';this.style.color='#93c5fd'"
+            title="Go to next branch">
+            Next Branch <span id="nextBranchName" style="font-family:var(--mono);font-size:10px;opacity:.7"></span> →
+          </button>
+          <button class="btn btn-sm no-print" onclick="confirmResetQty()"
+            style="background:linear-gradient(135deg,rgba(251,146,60,.15),rgba(239,68,68,.08));color:#fb923c;border:1px solid rgba(251,146,60,.35);font-weight:600;display:flex;align-items:center;gap:6px;transition:all .18s;"
+            onmouseover="this.style.background='linear-gradient(135deg,rgba(251,146,60,.28),rgba(239,68,68,.16))';this.style.borderColor='rgba(251,146,60,.65)'"
+            onmouseout="this.style.background='linear-gradient(135deg,rgba(251,146,60,.15),rgba(239,68,68,.08))';this.style.borderColor='rgba(251,146,60,.35)'"
+            title="Reset all QTY to 0 for this branch">
+            🔄 Reset QTY
+          </button>
+        </div>
+      </div>
+      <div class="ftabs" id="dftabs"></div>
+      <div class="tbl-wrap">
+        <table id="deviceTable">
+          <thead><tr>
+            <th>No.</th>
+            <th>Device Name</th>
+            <th>IP Address</th>
+            <th style="width:60px;text-align:center">QTY</th>
+            <th>Serial Number</th>
+            <th>Notes</th>
+            <th class="no-print" style="text-align:right">Actions</th>
+          </tr></thead>
+          <tbody id="dTbody"></tbody>
+        </table>
+      </div>
+      <div style="padding:12px 18px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;" class="no-print">
+        <div style="font-size:11px;color:var(--text3);">&#128161; Tip: Click any cell to edit. Changes are saved automatically.</div>
+      </div>
+    </div>
+
+    <!-- PRINT-ONLY SIGNATURE BLOCK -->
+    <div id="printSigBlock" style="display:none;">
+      <div class="sig-cell">
+        <div class="sig-label">Prepared By</div>
+        <div class="sig-line"></div>
+        <div class="sig-name">Name / Signature</div>
+      </div>
+      <div class="sig-cell">
+        <div class="sig-label">Reviewed By</div>
+        <div class="sig-line"></div>
+        <div class="sig-name">Name / Signature</div>
+      </div>
+      <div class="sig-cell">
+        <div class="sig-label">Approved By</div>
+        <div class="sig-line"></div>
+        <div class="sig-name">Name / Signature</div>
+      </div>
+      <div class="sig-cell">
+        <div class="sig-label">Date</div>
+        <div style="font-size:13px;font-weight:700;color:#1e293b;margin-bottom:8px;" id="printDate"></div>
+        <div class="sig-name">Report Date</div>
+      </div>
+    </div>
+
+    <!-- PRINT-ONLY FOOTER -->
+    <div id="printFooter" style="display:none;">
+      <span id="printFooterLeft">Etoile Group - Device Inventory Report</span>
+      <span style="color:#cbd5e1;font-size:7px;letter-spacing:1px;">CONFIDENTIAL - FOR INTERNAL USE ONLY</span>
+      <span id="printFooterRight"></span>
+    </div>
+
+  </div>
+
+  <!-- ── SEARCH RESULTS PAGE ── -->
+  <div class="page" id="page-search">
+    <div class="section-title" id="srchTitle">Search Results</div>
+    <div class="section-sub" id="srchSub"></div>
+    <div class="card">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Branch</th><th>Device Name</th><th>IP Address</th><th>Notes</th></tr></thead>
+          <tbody id="srchTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+</div><!-- /shell -->
+
+<!-- ══════════════ MODALS ══════════════ -->
+
+<!-- Add Branch Modal -->
+<div class="modal-bg" id="modalAddBranch">
+  <div class="modal">
+    <div class="modal-title">🏢 Add New Branch</div>
+    <div class="form-row">
+      <label class="form-label">Branch Name *</label>
+      <input class="form-input" id="inp-bname" placeholder="e.g. New Cairo" oninput="validateBranchForm()">
+    </div>
+    <div class="form-row">
+      <label class="form-label">Copy devices from branch (optional)</label>
+      <select class="form-input" id="inp-bcopy" style="cursor:pointer;">
+        <option value="">— Start empty —</option>
+      </select>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="closeModal('modalAddBranch')">Cancel</button>
+      <button class="btn btn-gold" id="saveBranchBtn" onclick="saveBranch()" disabled>Add Branch</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Device Modal -->
+<div class="modal-bg" id="modalAddDevice">
+  <div class="modal">
+    <div class="modal-title">💻 Add Device to <span id="mdBranchName" style="color:var(--gold)"></span></div>
+    <div class="form-row">
+      <label class="form-label">Device Name *</label>
+      <input class="form-input" id="inp-dname" placeholder="e.g. ERP - Server-Device" oninput="validateDeviceForm()">
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+      <div class="form-row">
+        <label class="form-label">IP Address</label>
+        <input class="form-input" id="inp-dip" placeholder="192.168.x.x">
+      </div>
+      <div class="form-row">
+        <label class="form-label">QTY (العدد)</label>
+        <input class="form-input" id="inp-dqty" placeholder="1" type="number" min="1" value="1">
+      </div>
+    </div>
+    <div class="form-row">
+      <label class="form-label">Serial Number</label>
+      <input class="form-input" id="inp-dserial" placeholder="e.g. SN-2024-XXXX">
+    </div>
+    <div class="form-row">
+      <label class="form-label">Notes</label>
+      <input class="form-input" id="inp-dnotes" placeholder="Optional notes">
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="closeModal('modalAddDevice')">Cancel</button>
+      <button class="btn btn-gold" id="saveDeviceBtn" onclick="saveDevice()" disabled>Add Device</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirm Modal -->
+<div class="modal-bg" id="modalConfirm">
+  <div class="modal" style="width:380px;">
+    <div class="modal-title">⚠️ Confirm Delete</div>
+    <p id="confirmMsg" style="font-size:13px;color:var(--text2);line-height:1.6;"></p>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="closeModal('modalConfirm')">Cancel</button>
+      <button class="btn btn-red" id="confirmOkBtn">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- PIN Protection Modal -->
+<div class="modal-bg" id="modalPIN">
+  <div class="modal pin-modal">
+    <div class="modal-title" style="justify-content:center;flex-direction:column;text-align:center;gap:6px;">
+      <span style="font-size:28px;">🔐</span>
+      <span>Enter PIN to Reset QTY</span>
+      <span style="font-size:11px;color:var(--text3);font-weight:400;letter-spacing:.3px;">This action will zero all quantities for <span id="pinBranchLabel" style="color:var(--gold);font-weight:600"></span></span>
+    </div>
+    <div class="pin-display" id="pinDisplay">
+      <div class="pin-dot" id="pd0"></div>
+      <div class="pin-dot" id="pd1"></div>
+      <div class="pin-dot" id="pd2"></div>
+      <div class="pin-dot" id="pd3"></div>
+    </div>
+    <div class="pin-grid">
+      <div class="pin-key" onclick="pinPress('1')">1</div>
+      <div class="pin-key" onclick="pinPress('2')">2</div>
+      <div class="pin-key" onclick="pinPress('3')">3</div>
+      <div class="pin-key" onclick="pinPress('4')">4</div>
+      <div class="pin-key" onclick="pinPress('5')">5</div>
+      <div class="pin-key" onclick="pinPress('6')">6</div>
+      <div class="pin-key" onclick="pinPress('7')">7</div>
+      <div class="pin-key" onclick="pinPress('8')">8</div>
+      <div class="pin-key" onclick="pinPress('9')">9</div>
+      <div class="pin-key del zero" onclick="pinPress('0')">0</div>
+      <div class="pin-key del" onclick="pinDel()">⌫</div>
+    </div>
+    <div class="pin-attempts" id="pinAttempts"></div>
+    <div class="pin-hint">PIN is required to protect inventory data<br><em>●●●●</em> — Contact system admin if forgotten</div>
+    <div class="modal-foot" style="margin-top:18px;">
+      <button class="btn btn-outline" onclick="closePIN()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast"><span class="t-ico" id="toastIco"></span><span id="toastMsg"></span></div>
+
+<script>
+// ════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════
+let DB = JSON.parse(localStorage.getItem('etoile_db') || 'null') || {"Makram":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"Abbas":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.7.1","code":"","notes":"192.168.7.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.7.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"Alwest":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"Doki":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"Asher":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"Merghani":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"Mataria":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"Waily":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"Abasia":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"Algesr":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"Alshrif":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"Alsawah":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""},{"no":20,"device":"PC-All in one DEVICE - Manager","ip":"192.168.19.80","code":"","notes":"Laptop HP"},{"no":21,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":22,"device":"Printer-Device-Manager","ip":"","code":"","notes":"لا يوجد"},{"no":23,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":24,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":25,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":"لا يوجد"},{"no":26,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":"لا يوجد"},{"no":27,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":28,"device":"Cash - Drawer","ip":"","code":"","notes":""}],"Faisl":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"Maadi":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.22.1","code":"","notes":"192.168.22.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.22.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""}],"Oraby":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"Mostord":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.6.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""}],"October":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.26.1","code":"","notes":"192.168.26.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.26.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""}],"Khalafawy":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.27.1","code":"","notes":"192.168.27.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.27.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":"كيسه + شاشة - امكانيات الجهاز ضعيفه"},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":"3G-4098-9-8"},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":"3G-4098-10-12"},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""}],"Ahly Club":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.28.1","code":"","notes":"192.168.28.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.28.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""}],"Masara":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.29.1","code":"","notes":"192.168.29.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.29.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":"لا يوجد"},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":"لا يوجد"},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":"لا يوجد"},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":"3G-4098-10-2"},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""}],"Montazah":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.30.1","code":"","notes":"192.168.30.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.30.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""}],"Dawaran":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.31.1","code":"","notes":"192.168.31.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.31.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":"لا يوجد"},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":"D-Link"},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":"3G-4098-11-1"},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":"لا يوجد"},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":"لا يوجد"}],"Shrouk 1":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.35.1","code":"","notes":"192.168.35.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.35.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""}],"Shrouk 2":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.33.1","code":"","notes":"192.168.33.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.33.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""}],"Korba":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.39.1","code":"","notes":"192.168.39.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.39.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":"لا يوجد"},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":"لا يوجد"},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":"Canon"},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":"لا يوجد"},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":"لا يوجد"},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":"لا يوجد"},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":"لا يوجد"},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":"لا يوجد"},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"ERP - Server-Device","ip":"","code":"","notes":""},{"no":19,"device":"Cuisine - Server-Device","ip":"","code":"","notes":""},{"no":20,"device":"PC-All in one DEVICE - Manager","ip":"192.168.43.80","code":"","notes":"HP Laptop"},{"no":21,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":22,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":"لا يوجد"},{"no":23,"device":"Printer-Device-Manager","ip":"","code":"","notes":"Canon"},{"no":24,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":25,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":26,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":"لا يوجد"},{"no":27,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":"لا يوجد"},{"no":28,"device":"Access point tp link","ip":"","code":"","notes":"لا يوجد"},{"no":29,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":30,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":31,"device":"Cash - Drawer","ip":"","code":"","notes":""}],"Twabiq":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.42.1","code":"","notes":"192.168.42.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.42.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""}],"Nozha":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.44.1","code":"","notes":"192.168.44.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.44.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""}],"Gardenya":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.49.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""},{"no":20,"device":"PC-All in one DEVICE - Manager","ip":"192.168.19.80","code":"","notes":""},{"no":21,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":22,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":23,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":24,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":25,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":26,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":27,"device":"Cash - Drawer","ip":"","code":"","notes":""}],"Obour 1":[{"no":1,"device":"ERP - Server-Device","ip":"192.168.50.1","code":"","notes":"192.168.6.202"},{"no":2,"device":"Cuisine - Server-Device","ip":"","code":"","notes":"192.168.6.200"},{"no":3,"device":"PC-All in one DEVICE - Manager","ip":"","code":"","notes":""},{"no":4,"device":"PC-All in one DEVICE -Kitchen","ip":"","code":"","notes":""},{"no":5,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":6,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":7,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":8,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":9,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":10,"device":"POS-HAND SCANNER-Teker","ip":"","code":"","notes":""},{"no":11,"device":"Galaxy Tab A7 Lite","ip":"","code":"","notes":""},{"no":12,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":13,"device":"Vpn-Device-Branch","ip":"","code":"","notes":""},{"no":14,"device":"Vpn-Device-Cams","ip":"","code":"","notes":""},{"no":15,"device":"UPS - Device","ip":"","code":"","notes":""},{"no":16,"device":"Cash - Drawer","ip":"","code":"","notes":""},{"no":17,"device":"Pastry - scales","ip":"","code":"","notes":""},{"no":18,"device":"Camera- Screen","ip":"","code":"","notes":""},{"no":19,"device":"Finger- Print","ip":"","code":"","notes":""},{"no":20,"device":"PC-All in one DEVICE - Manager","ip":"192.168.19.80","code":"","notes":""},{"no":21,"device":"PC- DEVICE -Dispatcher","ip":"","code":"","notes":""},{"no":22,"device":"Printer-Device-Manager","ip":"","code":"","notes":""},{"no":23,"device":"OKPOS-POS DEVICE -Chashir-Teker","ip":"","code":"","notes":""},{"no":24,"device":"OKPOS-POS PRINTER","ip":"","code":"","notes":""},{"no":25,"device":"POS-SCANNER  Chashir","ip":"","code":"","notes":""},{"no":26,"device":"Access point tp link","ip":"","code":"","notes":""},{"no":27,"device":"Cash - Drawer","ip":"","code":"","notes":""}]};
+
+let currentBranch = null;
+let currentFilter = 'all';
+const COLORS = ['#f5a623','#3b82f6','#22c55e','#a855f7','#22d3ee','#ef4444','#fb923c','#10b981','#8b5cf6','#ec4899','#14b8a6','#f97316','#64748b','#84cc16','#06b6d4'];
+
+const CAT_ICONS = {'Servers':'🖥️','PCs / Workstations':'💻','POS Systems':'🏧','Printers':'🖨️','Scanners':'📡','Tablets':'📱','Network Devices':'🌐','UPS':'🔋','Cameras':'📷','Cash Drawers':'💰','Scales':'⚖️','Biometrics':'🔒','Other':'📦'};
+
+function categorize(name){
+  const n = name.toLowerCase();
+  if(n.includes('server')) return 'Servers';
+  if(n.includes('pc')||n.includes('all in one')) return 'PCs / Workstations';
+  if(n.includes('okpos')||n.includes('pos')) return 'POS Systems';
+  if(n.includes('printer')) return 'Printers';
+  if(n.includes('scanner')) return 'Scanners';
+  if(n.includes('tab')||n.includes('galaxy')) return 'Tablets';
+  if(n.includes('access point')||n.includes('vpn')) return 'Network Devices';
+  if(n.includes('ups')) return 'UPS';
+  if(n.includes('camera')||n.includes('cam')) return 'Cameras';
+  if(n.includes('cash')||n.includes('drawer')) return 'Cash Drawers';
+  if(n.includes('scale')) return 'Scales';
+  if(n.includes('finger')) return 'Biometrics';
+  return 'Other';
+}
+
+// ════════ SAVE ════════
+function save(){
+  try{ localStorage.setItem('etoile_db', JSON.stringify(DB)); } catch(e){}
+}
+
+// ════════ TOAST ════════
+let toastTimer;
+function toast(msg, ico='✅'){
+  const t = document.getElementById('toast');
+  document.getElementById('toastMsg').textContent = msg;
+  document.getElementById('toastIco').textContent = ico;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=> t.classList.remove('show'), 2500);
+}
+
+// ════════ NAVIGATION ════════
+function nav(page, opts={}){
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.s-item').forEach(i => i.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  const ni = document.getElementById('nav-' + page);
+  if(ni) ni.classList.add('active');
+  const titles = {overview:'Overview Dashboard',branches:'Branch Directory',devices:'Device Types',detail:'Branch Details',search:'Search Results'};
+  document.getElementById('tbTitle').textContent = titles[page]||page;
+  document.getElementById('tbCrumb').textContent = 'Étoile › ' + (titles[page]||page);
+  if(page==='overview') renderOverview();
+  if(page==='branches') renderBranchGrid();
+  if(page==='devices') renderDeviceTypes();
+}
+
+// ════════ OVERVIEW ════════
+/* ════════ BUBBLE CHART ENGINE ════════ */
+let bubbleAnimFrame = null;
+let bubbleData = [];
+let bubbleParticles = [];
+
+function getBranchQty(branch){
+  return DB[branch].reduce((sum,d)=>{
+    const q = parseInt(d.qty);
+    return sum + (isNaN(q)?1:q);
+  },0);
+}
+
+function initBubbles(){
+  const canvas = document.getElementById('bubbleCanvas');
+  if(!canvas) return;
+  const branches = Object.keys(DB);
+  const qtys = branches.map(b=>getBranchQty(b));
+  const maxQ = Math.max(...qtys,1);
+  const minQ = Math.min(...qtys,1);
+
+  const W = canvas.parentElement.offsetWidth - 40;
+  const H = 260;
+  canvas.width = W;
+  canvas.height = H;
+
+  // Build bubble objects
+  bubbleData = branches.map((b,i)=>{
+    const qty = getBranchQty(b);
+    const norm = (qty - minQ)/(maxQ - minQ + 0.001);
+    const r = 18 + norm * 38; // radius 18–56
+    const hue = 35 + norm * 200; // gold → blue → purple
+    return {
+      name: b,
+      qty,
+      devices: DB[b].length,
+      ips: DB[b].filter(d=>d.ip).length,
+      r,
+      hue,
+      norm,
+      x: Math.random() * (W - r*2) + r,
+      y: Math.random() * (H - r*2) + r,
+      vx: (Math.random()-.5)*0.4,
+      vy: (Math.random()-.5)*0.4,
+      color: COLORS[i%COLORS.length],
+      hovered: false,
+    };
+  });
+
+  // physics loop
+  if(bubbleAnimFrame) cancelAnimationFrame(bubbleAnimFrame);
+  animateBubbles(canvas, W, H);
+  setupBubbleInteraction(canvas);
+}
+
+function animateBubbles(canvas, W, H){
+  const ctx = canvas.getContext('2d');
+  const data = bubbleData;
+
+  function frame(){
+    ctx.clearRect(0,0,W,H);
+
+    // grid lines
+    ctx.strokeStyle = 'rgba(30,48,80,.4)';
+    ctx.lineWidth = .5;
+    for(let x=0;x<W;x+=60){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+    for(let y=0;y<H;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+
+    // move & bounce
+    data.forEach(b=>{
+      b.x += b.vx; b.y += b.vy;
+      if(b.x-b.r<0){b.x=b.r;b.vx*=-1;}
+      if(b.x+b.r>W){b.x=W-b.r;b.vx*=-1;}
+      if(b.y-b.r<0){b.y=b.r;b.vy*=-1;}
+      if(b.y+b.r>H){b.y=H-b.r;b.vy*=-1;}
+    });
+
+    // soft collision
+    for(let i=0;i<data.length;i++){
+      for(let j=i+1;j<data.length;j++){
+        const a=data[i],bb=data[j];
+        const dx=bb.x-a.x, dy=bb.y-a.y;
+        const dist=Math.sqrt(dx*dx+dy*dy);
+        const minD=a.r+bb.r+4;
+        if(dist<minD && dist>0){
+          const push=(minD-dist)/(minD)*0.06;
+          a.vx-=dx/dist*push; a.vy-=dy/dist*push;
+          bb.vx+=dx/dist*push; bb.vy+=dy/dist*push;
+          // speed cap
+          [a,bb].forEach(b=>{
+            const spd=Math.sqrt(b.vx*b.vx+b.vy*b.vy);
+            if(spd>.7){b.vx=b.vx/spd*.7;b.vy=b.vy/spd*.7;}
+          });
+        }
+      }
+    }
+
+    // draw bubbles
+    data.forEach(b=>{
+      const isHov = b.hovered;
+      const r = isHov ? b.r*1.1 : b.r;
+
+      // glow
+      if(isHov){
+        const glow = ctx.createRadialGradient(b.x,b.y,r*.3,b.x,b.y,r*1.8);
+        glow.addColorStop(0,b.color+'44');
+        glow.addColorStop(1,'transparent');
+        ctx.fillStyle=glow;
+        ctx.beginPath();ctx.arc(b.x,b.y,r*1.8,0,Math.PI*2);ctx.fill();
+      }
+
+      // bubble fill
+      const grad = ctx.createRadialGradient(b.x-r*.3, b.y-r*.3, r*.1, b.x, b.y, r);
+      grad.addColorStop(0, b.color+'ee');
+      grad.addColorStop(.5, b.color+'99');
+      grad.addColorStop(1, b.color+'33');
+      ctx.beginPath();ctx.arc(b.x,b.y,r,0,Math.PI*2);
+      ctx.fillStyle=grad;ctx.fill();
+
+      // border
+      ctx.strokeStyle= isHov ? '#ffffff88' : b.color+'66';
+      ctx.lineWidth = isHov ? 2 : 1;
+      ctx.stroke();
+
+      // highlight
+      ctx.beginPath();ctx.arc(b.x-r*.28,b.y-r*.28,r*.28,0,Math.PI*2);
+      ctx.fillStyle='rgba(255,255,255,.15)';ctx.fill();
+
+      // text
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      const maxChars = Math.floor(r/4.5);
+      const label = b.name.length>maxChars ? b.name.slice(0,maxChars)+'…' : b.name;
+      ctx.fillStyle=r>24?'rgba(255,255,255,.9)':'transparent';
+      ctx.font=`600 ${Math.max(8,Math.min(11,r*.28))}px Sora,sans-serif`;
+      ctx.fillText(label, b.x, b.y - (r>28?5:0));
+      if(r>28){
+        ctx.font=`700 ${Math.max(9,Math.min(13,r*.32))}px JetBrains Mono,monospace`;
+        ctx.fillStyle='rgba(255,255,255,.95)';
+        ctx.fillText(b.qty, b.x, b.y+8);
+      }
+    });
+
+    bubbleAnimFrame = requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+function setupBubbleInteraction(canvas){
+  const tooltip = document.getElementById('bubbleTooltip');
+  canvas.onmousemove = e => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX-rect.left)*(canvas.width/rect.width);
+    const my = (e.clientY-rect.top)*(canvas.height/rect.height);
+    let hit = null;
+    bubbleData.forEach(b=>{
+      const dx=b.x-mx,dy=b.y-my;
+      b.hovered = Math.sqrt(dx*dx+dy*dy) < b.r;
+      if(b.hovered) hit=b;
+    });
+    canvas.style.cursor = hit?'pointer':'default';
+    if(hit){
+      tooltip.innerHTML=`
+        <div class="bt-branch">${hit.name}</div>
+        <div class="bt-row"><span class="bt-label">Total QTY</span><span class="bt-val">${hit.qty}</span></div>
+        <div class="bt-row"><span class="bt-label">Device Lines</span><span class="bt-val">${hit.devices}</span></div>
+        <div class="bt-row"><span class="bt-label">IPs</span><span class="bt-val">${hit.ips}</span></div>`;
+      tooltip.style.left=(e.clientX+14)+'px';
+      tooltip.style.top=(e.clientY-40)+'px';
+      tooltip.classList.add('visible');
+    } else {
+      tooltip.classList.remove('visible');
+    }
+  };
+  canvas.onclick = e => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX-rect.left)*(canvas.width/rect.width);
+    const my = (e.clientY-rect.top)*(canvas.height/rect.height);
+    bubbleData.forEach(b=>{
+      const dx=b.x-mx,dy=b.y-my;
+      if(Math.sqrt(dx*dx+dy*dy)<b.r) openBranchDetail(b.name);
+    });
+  };
+  canvas.onmouseleave = ()=>{
+    bubbleData.forEach(b=>b.hovered=false);
+    tooltip.classList.remove('visible');
+  };
+}
+
+/* animated counter */
+function animateCount(el, target){
+  const start = parseInt(el.textContent)||0;
+  if(start===target){return;}
+  const dur=600, steps=24, inc=(target-start)/steps;
+  let s=0;
+  const iv=setInterval(()=>{
+    s++;el.textContent=Math.round(start+inc*s);
+    if(s>=steps){el.textContent=target;clearInterval(iv);}
+  },dur/steps);
+}
+
+function renderOverview(){
+  const branches = Object.keys(DB);
+  const allDevs = Object.values(DB).flat();
+  const types = {};
+  allDevs.forEach(d=>{ const c=categorize(d.device); types[c]=(types[c]||0)+1; });
+
+  // Total QTY = sum of all qty fields
+  const totalQty = allDevs.reduce((s,d)=>{ const q=parseInt(d.qty); return s+(isNaN(q)?1:q); },0);
+  const totalIps = allDevs.filter(d=>d.ip).length;
+
+  // Animated KPI counters
+  animateCount(document.getElementById('kv-branches'), branches.length);
+  animateCount(document.getElementById('kv-devices'), allDevs.length);
+  animateCount(document.getElementById('kv-ips'), totalIps);
+  animateCount(document.getElementById('kv-qty'), totalQty);
+
+  // KPI bars
+  const ipPct = allDevs.length ? (totalIps/allDevs.length*100).toFixed(0) : 0;
+  const qtyMax = Math.max(totalQty,1);
+  document.getElementById('kb-devices').style.width='100%';
+  document.getElementById('kb-ips').style.width=ipPct+'%';
+  document.getElementById('kb-qty').style.width='100%';
+
+  document.getElementById('nb-overview').textContent = branches.length;
+  document.getElementById('nb-branches').textContent = branches.length;
+  document.getElementById('nb-devices').textContent = Object.keys(types).length;
+
+  // Bubble total tag
+  const btTag = document.getElementById('bubbleTotalTag');
+  if(btTag) btTag.textContent = totalQty.toLocaleString()+' units';
+
+  // Bubble chart — rebuild if data changed
+  initBubbles();
+
+  // Bar chart — top 10 by QTY
+  const sortedByQty = branches.slice()
+    .map(b=>({b, qty:getBranchQty(b), cnt:DB[b].length}))
+    .sort((a,b)=>b.qty-a.qty).slice(0,10);
+  const maxQty = sortedByQty.length ? sortedByQty[0].qty : 1;
+  document.getElementById('barChart').innerHTML = sortedByQty.map(({b,qty,cnt},i)=>{
+    const pct = (qty/maxQty*100).toFixed(1);
+    const col = COLORS[i%COLORS.length];
+    return `<div class="bar-row">
+      <div class="bar-lbl" title="${b}" style="font-size:10px">${b}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:linear-gradient(90deg,${col}cc,${col}44)"><span>${qty}</span></div></div>
+      <div class="bar-num" style="color:${col};font-weight:700">${qty}</div>
+    </div>`;
+  }).join('');
+
+  // Donut — by QTY per category
+  const catQty = {};
+  allDevs.forEach(d=>{const c=categorize(d.device);const q=parseInt(d.qty);catQty[c]=(catQty[c]||0)+(isNaN(q)?1:q);});
+  const typeSorted = Object.entries(catQty).sort((a,b)=>b[1]-a[1]);
+  const total = totalQty || 1;
+  const svg = document.getElementById('donutSvg');
+  const r=38, cx=55, cy=55, sw=16, circ=2*Math.PI*r;
+  svg.innerHTML = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#152035" stroke-width="${sw}"/>`;
+  let off = 0;
+  typeSorted.slice(0,8).forEach(([k,v],i)=>{
+    const frac=v/total, dash=frac*circ, gap=circ-dash, col=COLORS[i%COLORS.length];
+    const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx',cx);c.setAttribute('cy',cy);c.setAttribute('r',r);
+    c.setAttribute('fill','none');c.setAttribute('stroke',col);c.setAttribute('stroke-width',sw);
+    c.setAttribute('stroke-dasharray',`${dash} ${gap}`);
+    c.setAttribute('stroke-dashoffset',-(off*circ)+(circ*0.25));
+    svg.appendChild(c);off+=frac;
+  });
+  document.getElementById('donutLegend').innerHTML = typeSorted.slice(0,8).map(([k,v],i)=>`
+    <div class="d-legend-item">
+      <div class="d-dot" style="background:${COLORS[i%COLORS.length]}"></div>
+      <div class="d-lbl">${k}</div>
+      <div class="d-val">${v}</div>
+    </div>`).join('');
+
+  // Table
+  document.getElementById('ovTbody').innerHTML = branches.map((b,i)=>{
+    const devs=DB[b];
+    const qty=getBranchQty(b);
+    const ips=devs.filter(d=>d.ip).length;
+    const qtyPct = totalQty ? Math.round(qty/totalQty*100) : 0;
+    return `<tr>
+      <td><span class="rn">${i+1}</span></td>
+      <td><span style="cursor:pointer;color:var(--blue);font-weight:600" onclick="openBranchDetail('${esc(b)}')">${b}</span></td>
+      <td><span style="font-family:var(--mono);color:var(--text2)">${devs.length}</span></td>
+      <td>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-family:var(--mono);color:var(--gold);font-weight:700">${qty}</span>
+          <div style="flex:1;height:4px;background:var(--border);border-radius:2px;min-width:40px;max-width:80px;overflow:hidden">
+            <div style="height:100%;width:${qtyPct}%;background:var(--gold);border-radius:2px;transition:width .6s"></div>
+          </div>
+          <span style="font-size:9px;color:var(--text3)">${qtyPct}%</span>
+        </div>
+      </td>
+      <td>${ips?`<span class="ip-chip">${ips} IPs</span>`:'<span class="dash">—</span>'}</td>
+      <td><span class="tag tag-green">● Active</span></td>
+      <td style="text-align:right">
+        <button class="btn btn-outline btn-xs" onclick="openBranchDetail('${esc(b)}')">View →</button>
+        <button class="btn btn-red btn-xs" style="margin-left:4px" onclick="confirmDeleteBranch('${esc(b)}')">Delete</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  renderSideQuick();
+}
+
+function renderSideQuick(){
+  document.getElementById('sideQuick').innerHTML = Object.keys(DB).map(b=>`
+    <div class="s-item" onclick="openBranchDetail('${esc(b)}')" style="font-size:11.5px;padding:6px 8px;">
+      <span class="ico" style="font-size:11px">📍</span>${b}<span class="s-badge">${DB[b].length}</span>
+    </div>`).join('');
+}
+
+// ════════ BRANCH GRID ════════
+function renderBranchGrid(){
+  const branches = Object.keys(DB);
+  const maxDev = branches.length ? Math.max(...branches.map(b=>DB[b].length)) : 1;
+  document.getElementById('branchGrid').innerHTML = branches.map((b,i)=>{
+    const cnt=DB[b].length, ips=DB[b].filter(d=>d.ip).length, col=COLORS[i%COLORS.length];
+    const pct = (cnt/maxDev*100).toFixed(0);
+    return `<div class="b-card" onclick="openBranchDetail('${esc(b)}')">
+      <button class="btn btn-red btn-xs b-card-del" onclick="event.stopPropagation();confirmDeleteBranch('${esc(b)}')">✕</button>
+      <div class="b-card-name" title="${b}">🏢 ${b}</div>
+      <div class="b-card-count" style="color:${col}">${cnt}</div>
+      <div class="b-card-sub">devices${ips?' · '+ips+' IPs':''}</div>
+      <div class="b-prog"><div class="b-prog-fill" style="width:${pct}%;background:${col}60"></div></div>
+    </div>`;
+  }).join('');
+}
+
+// ════════ DEVICE TYPES ════════
+function renderDeviceTypes(){
+  const types = {};
+  Object.values(DB).flat().forEach(d=>{ const c=categorize(d.device); types[c]=(types[c]||0)+1; });
+  const sorted = Object.entries(types).sort((a,b)=>b[1]-a[1]);
+  const total = Object.values(types).reduce((a,b)=>a+b,0)||1;
+  document.getElementById('dtGrid').innerHTML = sorted.map(([k,v])=>`
+    <div class="dt-card">
+      <div class="dt-ico">${CAT_ICONS[k]||'📦'}</div>
+      <div class="dt-name">${k}</div>
+      <div class="dt-count">${v}</div>
+      <div class="dt-pct">${(v/total*100).toFixed(1)}% of all devices</div>
+      <div class="b-prog" style="margin-top:8px"><div class="b-prog-fill" style="width:${(v/total*100).toFixed(0)}%;background:linear-gradient(90deg,var(--gold),var(--blue))"></div></div>
+    </div>`).join('');
+}
+
+// ════════ BRANCH DETAIL ════════
+function openBranchDetail(branch){
+  currentBranch = branch;
+  currentFilter = 'all';
+  document.getElementById('dBranchName').textContent = '🏢 ' + branch;
+  document.getElementById('mdBranchName').textContent = branch;
+  document.getElementById('addDeviceBtn').onclick = openAddDevice;
+  renderDetail();
+  nav('detail');
+  document.getElementById('nav-branches').classList.add('active');
+  document.getElementById('tbCrumb').textContent = `Étoile › Branches › ${branch}`;
+  updateNextBranchBtn();
+}
+
+function updateNextBranchBtn(){
+  const branches = Object.keys(DB);
+  const idx = branches.indexOf(currentBranch);
+  const nextBtn = document.getElementById('nextBranchBtn');
+  const nextLbl = document.getElementById('nextBranchName');
+  const prevBtn = document.getElementById('prevBranchBtn');
+  const prevLbl = document.getElementById('prevBranchName');
+  const hasMany = branches.length >= 2;
+
+  if(nextBtn){
+    nextBtn.style.opacity = hasMany ? '1' : '.35';
+    nextBtn.style.pointerEvents = hasMany ? 'auto' : 'none';
+    if(nextLbl) nextLbl.textContent = hasMany ? `· ${branches[(idx+1)%branches.length]}` : '';
+  }
+  if(prevBtn){
+    prevBtn.style.opacity = hasMany ? '1' : '.35';
+    prevBtn.style.pointerEvents = hasMany ? 'auto' : 'none';
+    if(prevLbl) prevLbl.textContent = hasMany ? `${branches[(idx-1+branches.length)%branches.length]} ·` : '';
+  }
+}
+
+function goNextBranch(){
+  const branches = Object.keys(DB);
+  const idx = branches.indexOf(currentBranch);
+  if(idx === -1 || branches.length < 2) return;
+  const next = branches[(idx+1) % branches.length];
+  openBranchDetail(next);
+  toast(`➡️ ${next}`, '🏢');
+}
+
+function goPrevBranch(){
+  const branches = Object.keys(DB);
+  const idx = branches.indexOf(currentBranch);
+  if(idx === -1 || branches.length < 2) return;
+  const prev = branches[(idx-1+branches.length) % branches.length];
+  openBranchDetail(prev);
+  toast(`⬅️ ${prev}`, '🏢');
+}
+
+// ════════ PIN PROTECTION ════════
+const RESET_PIN = '1234';   // ← غيّر الـ PIN من هنا
+let pinBuffer = '';
+let pinAttemptCount = 0;
+const MAX_PIN_ATTEMPTS = 5;
+
+function confirmResetQty(){
+  if(!currentBranch) return;
+  pinBuffer = '';
+  pinAttemptCount = 0;
+  document.getElementById('pinBranchLabel').textContent = currentBranch;
+  document.getElementById('pinAttempts').textContent = '';
+  updatePinDots();
+  document.getElementById('modalPIN').classList.add('open');
+}
+
+function pinPress(digit){
+  if(pinBuffer.length >= 4) return;
+  pinBuffer += digit;
+  updatePinDots();
+  if(pinBuffer.length === 4) setTimeout(checkPIN, 200);
+}
+
+function pinDel(){
+  pinBuffer = pinBuffer.slice(0,-1);
+  updatePinDots();
+}
+
+function updatePinDots(){
+  for(let i=0;i<4;i++){
+    const dot = document.getElementById('pd'+i);
+    dot.classList.toggle('filled', i < pinBuffer.length);
+    dot.classList.remove('error');
+  }
+}
+
+function checkPIN(){
+  if(pinBuffer === RESET_PIN){
+    // ✅ صح
+    for(let i=0;i<4;i++) document.getElementById('pd'+i).classList.remove('error');
+    closePIN();
+    setTimeout(()=>{ resetBranchQty(); }, 200);
+  } else {
+    // ❌ غلط
+    pinAttemptCount++;
+    const remaining = MAX_PIN_ATTEMPTS - pinAttemptCount;
+    for(let i=0;i<4;i++){
+      const dot = document.getElementById('pd'+i);
+      dot.classList.remove('filled');
+      dot.classList.add('error');
+    }
+    const disp = document.getElementById('pinDisplay');
+    disp.classList.add('shake');
+    setTimeout(()=>{ disp.classList.remove('shake'); },400);
+
+    if(pinAttemptCount >= MAX_PIN_ATTEMPTS){
+      document.getElementById('pinAttempts').textContent = '🔒 Too many attempts. Try again later.';
+      setTimeout(()=>{ closePIN(); pinAttemptCount=0; },2000);
+    } else {
+      document.getElementById('pinAttempts').textContent =
+        `❌ Wrong PIN — ${remaining} attempt${remaining>1?'s':''} remaining`;
+    }
+    pinBuffer = '';
+    setTimeout(()=>{ updatePinDots(); },500);
+  }
+}
+
+function closePIN(){
+  pinBuffer = '';
+  updatePinDots();
+  document.getElementById('pinAttempts').textContent='';
+  document.getElementById('modalPIN').classList.remove('open');
+}
+
+// keyboard support for PIN
+document.addEventListener('keydown', e=>{
+  if(!document.getElementById('modalPIN').classList.contains('open')) return;
+  if(e.key>='0'&&e.key<='9') pinPress(e.key);
+  if(e.key==='Backspace') pinDel();
+  if(e.key==='Escape') closePIN();
+});
+
+function resetBranchQty(){
+  if(!currentBranch) return;
+  DB[currentBranch].forEach(d => d.qty = '0');
+  save();
+  closeModal('modalConfirm');
+  // restore confirm button style
+  document.getElementById('confirmOkBtn').style.background = '';
+  document.getElementById('confirmOkBtn').textContent = 'Delete';
+  renderDetail();
+  renderOverview();
+  toast(`QTY reset to 0 for ${currentBranch}`, '🔄');
+}
+
+function renderDetail(){
+  const devs = DB[currentBranch]||[];
+  const ips = devs.filter(d=>d.ip).length;
+  const notes = devs.filter(d=>d.notes).length;
+  const totalQty = devs.reduce((s,d)=>{ const q=parseInt(d.qty); return s+(isNaN(q)?1:q); },0);
+  animateCount(document.getElementById('mk-total'), devs.length);
+  animateCount(document.getElementById('mk-ips'), ips);
+  animateCount(document.getElementById('mk-notes'), notes);
+  animateCount(document.getElementById('mk-qty'), totalQty);
+  document.getElementById('dTableTitle').textContent = `${currentBranch} — ${devs.length} Devices · QTY: ${totalQty}`;
+  document.getElementById('dBranchMeta').innerHTML = `
+    <span class="tag tag-green">● Active</span>
+    <span class="tag tag-blue">${devs.length} Device Lines</span>
+    <span class="tag tag-gold">📦 QTY: ${totalQty}</span>
+    ${ips?`<span class="ip-chip">${ips} IPs</span>`:''}`;
+
+  // Filter tabs
+  const cats = [...new Set(devs.map(d=>categorize(d.device)))];
+  document.getElementById('dftabs').innerHTML = `<div class="ftab active" onclick="setFilter('all',this)">All (${devs.length})</div>` +
+    cats.map(c=>`<div class="ftab" onclick="setFilter('${c}',this)">${CAT_ICONS[c]||''} ${c} (${devs.filter(d=>categorize(d.device)===c).length})</div>`).join('');
+
+  renderDetailTable();
+}
+
+function setFilter(cat, el){
+  currentFilter = cat;
+  document.querySelectorAll('#dftabs .ftab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  renderDetailTable();
+}
+
+function renderDetailTable(){
+  const devs = DB[currentBranch]||[];
+  const filtered = currentFilter==='all' ? devs : devs.filter(d=>categorize(d.device)===currentFilter);
+  if(!filtered.length){
+    document.getElementById('dTbody').innerHTML = '<tr><td colspan="6" class="empty">No devices found</td></tr>';
+    return;
+  }
+  document.getElementById('dTbody').innerHTML = filtered.map((d,idx)=>{
+    const realIdx = devs.indexOf(d);
+    return `<tr id="drow-${realIdx}">
+      <td><span class="rn">${d.no}</span></td>
+      <td>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:15px">${CAT_ICONS[categorize(d.device)]||'📦'}</span>
+          <div>
+            <div class="editable" contenteditable="true" data-branch="${esc(currentBranch)}" data-idx="${realIdx}" data-field="device"
+              onblur="cellEdit(this)" onkeydown="cellKey(event,this)" style="font-weight:500">${d.device}</div>
+            <div style="font-size:9.5px;color:var(--text3);margin-top:1px">${categorize(d.device)}</div>
+          </div>
+        </div>
+      </td>
+      <td>
+        <div class="editable" contenteditable="true" data-branch="${esc(currentBranch)}" data-idx="${realIdx}" data-field="ip"
+          onblur="cellEdit(this)" onkeydown="cellKey(event,this)"
+          style="font-family:var(--mono);font-size:11px;color:var(--cyan)">${d.ip||'—'}</div>
+      </td>
+      <td style="text-align:center">
+        <div class="editable" contenteditable="true" data-branch="${esc(currentBranch)}" data-idx="${realIdx}" data-field="qty"
+          onblur="cellEdit(this)" onkeydown="cellKey(event,this)"
+          style="font-size:12px;font-weight:700;color:var(--gold);text-align:center">${d.qty!=null&&d.qty!==''?d.qty:'1'}</div>
+      </td>
+      <td>
+        <div class="editable" contenteditable="true" data-branch="${esc(currentBranch)}" data-idx="${realIdx}" data-field="serial"
+          onblur="cellEdit(this)" onkeydown="cellKey(event,this)"
+          style="font-family:var(--mono);font-size:11px;color:var(--text2)">${d.serial||'—'}</div>
+      </td>
+      <td>
+        <div class="editable" contenteditable="true" data-branch="${esc(currentBranch)}" data-idx="${realIdx}" data-field="notes"
+          onblur="cellEdit(this)" onkeydown="cellKey(event,this)" style="font-size:11px;color:var(--text2)">${d.notes||'—'}</div>
+      </td>
+      <td style="text-align:right">
+        <button class="btn btn-red btn-xs" onclick="confirmDeleteDevice('${esc(currentBranch)}',${realIdx})">✕</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// ════════ INLINE EDIT ════════
+function cellEdit(el){
+  const branch = el.dataset.branch;
+  const idx    = parseInt(el.dataset.idx);
+  const field  = el.dataset.field;
+  let val      = el.textContent.trim();
+
+  // للـ qty: لو فاضي أو '—' نخليه '0' مش نرفضه
+  if(field==='qty'){
+    if(val===''||val==='—') val='0';
+    // نتأكد إنه رقم بس
+    if(isNaN(parseInt(val))) val='1';
+    else val = String(parseInt(val));
+    el.textContent = val;   // ← نحدّث الـ DOM فوراً بالقيمة المنظفة
+  } else {
+    if(val==='—') val='';
+    if(!val) el.textContent='—';
+  }
+
+  if(DB[branch] && DB[branch][idx]){
+    if(DB[branch][idx][field] !== val){
+      DB[branch][idx][field] = val;
+      save();
+      toast(`Saved ✓`,'💾');
+    }
+    // qty أو device → نحدّث الداش كامل
+    if(field==='qty' || field==='device'){
+      setTimeout(()=>{ renderDetail(); renderOverview(); }, 150);
+    }
+  }
+}
+
+function cellKey(e,el){
+  if(e.key==='Enter'){ e.preventDefault(); el.blur(); }
+  if(e.key==='Escape'){ el.blur(); }
+}
+
+// ════════ ADD BRANCH ════════
+function openAddBranch(){
+  document.getElementById('inp-bname').value='';
+  document.getElementById('inp-bcopy').innerHTML = '<option value="">— Start empty —</option>' +
+    Object.keys(DB).map(b=>`<option value="${esc(b)}">${b} (${DB[b].length} devices)</option>`).join('');
+  document.getElementById('saveBranchBtn').disabled=true;
+  document.getElementById('modalAddBranch').classList.add('open');
+  setTimeout(()=>document.getElementById('inp-bname').focus(),100);
+}
+
+function validateBranchForm(){
+  const v = document.getElementById('inp-bname').value.trim();
+  document.getElementById('saveBranchBtn').disabled = !v;
+}
+
+function saveBranch(){
+  const name = document.getElementById('inp-bname').value.trim();
+  if(!name) return;
+  if(DB[name]){ toast('Branch already exists!','⚠️'); return; }
+  const copy = document.getElementById('inp-bcopy').value;
+  DB[name] = copy ? JSON.parse(JSON.stringify(DB[copy])) : [];
+  save(); closeModal('modalAddBranch');
+  toast(`Branch "${name}" added`,'🏢');
+  renderOverview(); renderBranchGrid();
+}
+
+// ════════ ADD DEVICE ════════
+function openAddDevice(){
+  document.getElementById('inp-dname').value='';
+  document.getElementById('inp-dip').value='';
+  document.getElementById('inp-dqty').value='1';
+  document.getElementById('inp-dserial').value='';
+  document.getElementById('inp-dnotes').value='';
+  document.getElementById('saveDeviceBtn').disabled=true;
+  document.getElementById('modalAddDevice').classList.add('open');
+  setTimeout(()=>document.getElementById('inp-dname').focus(),100);
+}
+
+function validateDeviceForm(){
+  const v = document.getElementById('inp-dname').value.trim();
+  document.getElementById('saveDeviceBtn').disabled = !v;
+}
+
+function saveDevice(){
+  const name = document.getElementById('inp-dname').value.trim();
+  if(!name||!currentBranch) return;
+  const devs = DB[currentBranch];
+  const no = devs.length ? Math.max(...devs.map(d=>d.no||0))+1 : 1;
+  devs.push({no, device:name, ip:document.getElementById('inp-dip').value.trim(),
+    qty:document.getElementById('inp-dqty').value.trim()||'1',
+    serial:document.getElementById('inp-dserial').value.trim(),
+    notes:document.getElementById('inp-dnotes').value.trim()});
+  save(); closeModal('modalAddDevice');
+  toast(`Device "${name}" added`,'💻');
+  renderDetail(); renderOverview();
+}
+
+// ════════ DELETE ════════
+function confirmDeleteCurrentBranch(){
+  if(!currentBranch) return;
+  confirmDeleteBranch(currentBranch);
+}
+
+function confirmDeleteBranch(branch){
+  document.getElementById('confirmMsg').innerHTML = `Are you sure you want to delete branch <strong style="color:var(--gold)">${branch}</strong>?<br><br>This will permanently remove all <strong>${DB[branch].length}</strong> devices in this branch.`;
+  document.getElementById('confirmOkBtn').onclick = ()=>{ deleteBranch(branch); };
+  document.getElementById('modalConfirm').classList.add('open');
+}
+
+function deleteBranch(branch){
+  delete DB[branch];
+  save(); closeModal('modalConfirm');
+  toast(`Branch "${branch}" deleted`,'🗑️');
+  if(currentBranch===branch){ currentBranch=null; nav('branches'); }
+  else{ renderOverview(); renderBranchGrid(); }
+}
+
+function confirmDeleteDevice(branch, idx){
+  const d = DB[branch][idx];
+  document.getElementById('confirmMsg').innerHTML = `Delete device <strong style="color:var(--gold)">${d.device}</strong> from branch <strong>${branch}</strong>?`;
+  document.getElementById('confirmOkBtn').onclick = ()=>{ deleteDevice(branch,idx); };
+  document.getElementById('modalConfirm').classList.add('open');
+}
+
+function deleteDevice(branch, idx){
+  DB[branch].splice(idx,1);
+  // Re-number
+  DB[branch].forEach((d,i)=>d.no=i+1);
+  save(); closeModal('modalConfirm');
+  toast('Device deleted','🗑️');
+  renderDetail(); renderOverview();
+}
+
+// ════════ MODAL ════════
+function closeModal(id){
+  document.getElementById(id).classList.remove('open');
+}
+document.querySelectorAll('.modal-bg').forEach(m=>{
+  m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('open'); });
+});
+
+// ════════ GLOBAL SEARCH ════════
+function globalSearch(q){
+  document.getElementById('searchClear').style.display = q ? 'inline' : 'none';
+  if(!q.trim()){ if(document.getElementById('page-search').classList.contains('active')) nav('overview'); return; }
+  q = q.toLowerCase();
+
+  // Check branch name match
+  const brMatch = Object.keys(DB).find(b=>b.toLowerCase()===q);
+  if(brMatch){ openBranchDetail(brMatch); return; }
+
+  const results = [];
+  Object.entries(DB).forEach(([branch,devs])=>{
+    devs.forEach(d=>{
+      if(d.device.toLowerCase().includes(q)||(d.ip&&d.ip.includes(q))||(d.notes&&d.notes.toLowerCase().includes(q))){
+        results.push({branch,...d});
+      }
+    });
+  });
+
+  document.getElementById('srchTitle').textContent = `Search: "${q}"`;
+  document.getElementById('srchSub').textContent = `${results.length} result${results.length!==1?'s':''} found`;
+  document.getElementById('srchTbody').innerHTML = results.length ?
+    results.map((r,i)=>`<tr>
+      <td><span class="rn">${i+1}</span></td>
+      <td><span style="cursor:pointer;color:var(--gold)" onclick="openBranchDetail('${esc(r.branch)}')">${r.branch}</span></td>
+      <td>${CAT_ICONS[categorize(r.device)]||'📦'} ${hl(r.device,q)}</td>
+      <td>${r.ip?`<span class="ip-chip">${hl(r.ip,q)}</span>`:'<span class="dash">—</span>'}</td>
+      <td style="font-size:11px;color:var(--text2)">${r.notes?hl(r.notes,q):'—'}</td>
+    </tr>`).join('') :
+    '<tr><td colspan="5" class="empty">No results found</td></tr>';
+
+  nav('search');
+}
+
+function hl(text, q){
+  if(!q) return text;
+  return text.replace(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})`, 'gi'), '<mark>$1</mark>');
+}
+
+function clearSearch(){
+  document.getElementById('gSearch').value='';
+  document.getElementById('searchClear').style.display='none';
+  nav('overview');
+}
+
+// ════════ PRINT & PDF ════════
+function preparePrintData(){
+  if(!currentBranch) return;
+  const today = new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'});
+  document.getElementById('printBranchBadge').textContent = currentBranch.toUpperCase();
+  document.getElementById('printDate').textContent = today;
+  document.getElementById('printFooterLeft').textContent = `Etoile Group — Branch: ${currentBranch} — Device Inventory Report`;
+  document.getElementById('printFooterRight').textContent = `Generated: ${today} | Total Devices: ${DB[currentBranch].length}`;
+  // Make sure all devices are shown (no filter) for print
+  const saved = currentFilter;
+  currentFilter = 'all';
+  renderDetailTable();
+  currentFilter = saved;
+}
+
+function printBranch(){
+  preparePrintData();
+  window.print();
+}
+
+function exportPDF(){
+  preparePrintData();
+  // Use browser's print-to-PDF
+  const instructions = document.createElement('div');
+  instructions.style.cssText = `
+    position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+    background:#1a2840;border:1px solid #f5a623;border-radius:12px;
+    padding:24px 28px;z-index:9999;max-width:380px;text-align:center;
+    font-family:'Sora',sans-serif;color:#dde4f0;box-shadow:0 20px 60px rgba(0,0,0,.7);
+  `;
+  instructions.innerHTML = `
+    <div style="font-size:28px;margin-bottom:10px;">📄</div>
+    <div style="font-size:15px;font-weight:700;margin-bottom:8px;color:#f5a623;">Save as PDF</div>
+    <div style="font-size:12px;color:#7a8aaa;line-height:1.6;margin-bottom:16px;">
+      In the print dialog:<br>
+      <strong style="color:#dde4f0;">1.</strong> Set <em>Destination</em> → <strong style="color:#f5a623;">Save as PDF</strong><br>
+      <strong style="color:#dde4f0;">2.</strong> Set <em>Paper size</em> → <strong style="color:#f5a623;">A4</strong><br>
+      <strong style="color:#dde4f0;">3.</strong> Enable <strong style="color:#f5a623;">Background graphics</strong><br>
+      <strong style="color:#dde4f0;">4.</strong> Click <strong style="color:#f5a623;">Save</strong>
+    </div>
+    <button onclick="this.parentElement.remove();window.print();"
+      style="background:linear-gradient(135deg,#f5a623,#e8941a);color:#1a0e00;border:none;
+      padding:9px 22px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;
+      font-family:'Sora',sans-serif;">
+      Continue to Print / PDF
+    </button>
+    <button onclick="this.parentElement.remove();"
+      style="background:transparent;color:#7a8aaa;border:1px solid #2a3550;
+      padding:9px 22px;border-radius:8px;font-size:12px;cursor:pointer;margin-left:8px;
+      font-family:'Sora',sans-serif;">
+      Cancel
+    </button>
+  `;
+  document.body.appendChild(instructions);
+}
+
+// ════════ EXPORT EXCEL ════════
+function exportBranchExcel(){
+  if(!currentBranch) return;
+  const devs     = DB[currentBranch];
+  const today    = new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'});
+  const dateShort= new Date().toISOString().slice(0,10);
+
+  const CAT_COLORS = {
+    'Servers':            {txt:'#DC2626',bg:'#FEE2E2'},
+    'PCs / Workstations': {txt:'#1D4ED8',bg:'#DBEAFE'},
+    'POS Systems':        {txt:'#7C3AED',bg:'#EDE9FE'},
+    'Printers':           {txt:'#0891B2',bg:'#CFFAFE'},
+    'Scanners':           {txt:'#EA580C',bg:'#FFEDD5'},
+    'Tablets':            {txt:'#059669',bg:'#D1FAE5'},
+    'Network Devices':    {txt:'#0369A1',bg:'#E0F2FE'},
+    'UPS':                {txt:'#D97706',bg:'#FEF3C7'},
+    'Cameras':            {txt:'#4F46E5',bg:'#E0E7FF'},
+    'Cash Drawers':       {txt:'#B45309',bg:'#FEF9C3'},
+    'Scales':             {txt:'#4D7C0F',bg:'#ECFCCB'},
+    'Biometrics':         {txt:'#BE185D',bg:'#FCE7F3'},
+    'Other':              {txt:'#475569',bg:'#F1F5F9'},
+  };
+
+  const ipsCount   = devs.filter(d=>d.ip).length;
+  const notesCount = devs.filter(d=>d.notes).length;
+  const catsSet    = new Set(devs.map(d=>categorize(d.device)));
+
+  // ── Build HTML table that Excel can open with full formatting ──
+  const style = `
+    body { font-family: Arial, sans-serif; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { border: 1px solid #CBD5E1; padding: 5px 8px; font-size: 9pt; vertical-align: middle; }
+  `;
+
+  const kpiHtml = `
+    <tr>
+      <td colspan="2" style="background:#FFFBF0;color:#C2780C;font-weight:bold;font-size:10pt;text-align:center;border:2px solid #F5A623;border-top:3px solid #F5A623;">
+        ${devs.length}<br><span style="font-size:7pt;color:#92400E;">TOTAL DEVICES</span>
+      </td>
+      <td colspan="2" style="background:#EFF6FF;color:#1E40AF;font-weight:bold;font-size:10pt;text-align:center;border:2px solid #3B82F6;border-top:3px solid #3B82F6;">
+        ${ipsCount}<br><span style="font-size:7pt;color:#1D4ED8;">WITH IP</span>
+      </td>
+      <td colspan="2" style="background:#F0FDF4;color:#166534;font-weight:bold;font-size:10pt;text-align:center;border:2px solid #22C55E;border-top:3px solid #22C55E;">
+        ${notesCount}<br><span style="font-size:7pt;color:#15803D;">WITH NOTES</span>
+      </td>
+      <td colspan="2" style="background:#F5F3FF;color:#7C3AED;font-weight:bold;font-size:10pt;text-align:center;border:2px solid #A855F7;border-top:3px solid #A855F7;">
+        ${catsSet.size}<br><span style="font-size:7pt;">CATEGORIES</span>
+      </td>
+    </tr>`;
+
+  const headerRow = `
+    <tr>
+      <th style="background:#1E293B;color:#ffffff;border:1px solid #1E293B;border-bottom:3px solid #F5A623;text-align:center;width:4%">No.</th>
+      <th style="background:#1E293B;color:#ffffff;border:1px solid #1E293B;border-bottom:3px solid #F5A623;text-align:left;width:27%">Device Name</th>
+      <th style="background:#1E293B;color:#ffffff;border:1px solid #1E293B;border-bottom:3px solid #F5A623;text-align:center;width:12%">Category</th>
+      <th style="background:#1E293B;color:#ffffff;border:1px solid #1E293B;border-bottom:3px solid #F5A623;text-align:center;width:5%">QTY</th>
+      <th style="background:#1E293B;color:#ffffff;border:1px solid #1E293B;border-bottom:3px solid #F5A623;text-align:center;width:13%">IP Address</th>
+      <th style="background:#1E293B;color:#ffffff;border:1px solid #1E293B;border-bottom:3px solid #F5A623;text-align:left;width:18%">Serial Number</th>
+      <th style="background:#1E293B;color:#ffffff;border:1px solid #1E293B;border-bottom:3px solid #F5A623;text-align:left;width:17%">Notes</th>
+      <th style="background:#1E293B;color:#ffffff;border:1px solid #1E293B;border-bottom:3px solid #F5A623;text-align:center;width:4%">✓</th>
+    </tr>`;
+
+  const dataRows = devs.map((dev, i) => {
+    const cat    = categorize(dev.device);
+    const clr    = CAT_COLORS[cat] || CAT_COLORS['Other'];
+    const rowBg  = i % 2 === 0 ? '#F8FAFC' : '#FFFFFF';
+    const ip     = dev.ip     || '';
+    const qty    = dev.qty    || '1';
+    const serial = dev.serial || '';
+    const notes  = dev.notes  || '';
+    return `
+    <tr>
+      <td style="background:#F1F5F9;color:#94A3B8;font-weight:bold;text-align:center;border:1px solid #CBD5E1;">${dev.no}</td>
+      <td style="background:${rowBg};color:#0F172A;font-weight:bold;border:1px solid #CBD5E1;">${dev.device}</td>
+      <td style="background:${clr.bg};color:${clr.txt};font-weight:bold;text-align:center;border:1px solid #CBD5E1;">${cat}</td>
+      <td style="background:#FFFBF0;color:#C2780C;font-weight:bold;text-align:center;border:2px solid #FCD34D;font-size:12pt;">${qty}</td>
+      <td style="background:${ip?'#E0F2FE':rowBg};color:${ip?'#0369A1':'#CBD5E1'};font-weight:${ip?'bold':'normal'};text-align:center;font-family:Courier New;border:1px solid #CBD5E1;">${ip||'—'}</td>
+      <td style="background:${serial?'#F0FDF4':rowBg};color:${serial?'#166534':'#CBD5E1'};font-family:Courier New;font-size:9pt;border:1px solid #CBD5E1;">${serial||'—'}</td>
+      <td style="background:${notes?'#FFFBF0':rowBg};color:${notes?'#0F172A':'#CBD5E1'};font-style:${notes?'italic':'normal'};border:1px solid #CBD5E1;">${notes||'—'}</td>
+      <td style="background:${rowBg};border:1px solid #CBD5E1;"></td>
+    </tr>`;
+  }).join('');
+
+  const totalRow = `
+    <tr>
+      <td colspan="2" style="background:#1E293B;color:#ffffff;font-weight:bold;font-size:10pt;border:2px solid #F5A623;">  Total: ${devs.length} devices</td>
+      <td style="background:#1E293B;color:#ffffff;font-weight:bold;text-align:center;border:2px solid #F5A623;">IPs: ${ipsCount}</td>
+      <td style="background:#92400E;color:#FCD34D;font-weight:bold;text-align:center;border:2px solid #F5A623;font-size:9pt;">QTY</td>
+      <td style="background:#1E293B;color:#ffffff;font-weight:bold;text-align:center;border:2px solid #F5A623;">Notes: ${notesCount}</td>
+      <td colspan="3" style="background:#0D1526;color:#F5A623;font-weight:bold;text-align:center;border:2px solid #F5A623;">Categories: ${catsSet.size}</td>
+    </tr>`;
+
+  const sigRow = `
+    <tr style="height:40px">
+      <td colspan="2" style="background:#F8FAFC;border:2px solid #1E293B;text-align:center;color:#94A3B8;font-size:8pt;vertical-align:bottom;">Prepared By<br><br>_______________</td>
+      <td colspan="2" style="background:#F8FAFC;border:2px solid #1E293B;text-align:center;color:#94A3B8;font-size:8pt;vertical-align:bottom;">Reviewed By<br><br>_______________</td>
+      <td colspan="2" style="background:#F8FAFC;border:2px solid #1E293B;text-align:center;color:#94A3B8;font-size:8pt;vertical-align:bottom;">Approved By<br><br>_______________</td>
+      <td colspan="2" style="background:#F8FAFC;border:2px solid #1E293B;text-align:center;color:#C2780C;font-weight:bold;font-size:8pt;vertical-align:middle;">${today}</td>
+    </tr>`;
+
+  const html = `
+    <html xmlns:o="urn:schemas-microsoft-com:office:office"
+          xmlns:x="urn:schemas-microsoft-com:office:excel"
+          xmlns="http://www.w3.org/TR/REC-html40">
+    <head><meta charset="UTF-8">
+    <style>${style}
+      @page { size: A4 portrait; margin: 1.5cm; }
+      mso-page-orientation: portrait;
+    </style>
+    <!--[if gte mso 9]><xml>
+      <x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet>
+        <x:Name>${currentBranch}</x:Name>
+        <x:WorksheetOptions>
+          <x:PageSetup><x:Layout x:Orientation="Portrait"/></x:PageSetup>
+          <x:FitToPage/>
+          <x:Print><x:FitWidth>1</x:FitWidth><x:FitHeight>0</x:FitHeight><x:ValidPrinterInfo/><x:PaperSizeIndex>9</x:PaperSizeIndex></x:Print>
+        </x:WorksheetOptions>
+      </x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook>
+    </xml><![endif]-->
+    </head><body>
+    <table>
+      <tr>
+        <td colspan="8" style="background:#0D1526;color:#ffffff;font-weight:bold;font-size:14pt;padding:10px 14px;border:3px solid #F5A623;border-bottom:1px solid #1E3A5F;">
+          ★ &nbsp; ETOILE GROUP &nbsp;—&nbsp; IT Infrastructure Department
+        </td>
+      </tr>
+      <tr>
+        <td colspan="8" style="background:#152035;color:#F5A623;font-size:9pt;padding:5px 14px;border:1px solid #1E3A5F;border-bottom:2px solid #1E3A5F;">
+          Branch: <b>${currentBranch}</b> &nbsp;|&nbsp; Total Devices: <b>${devs.length}</b> &nbsp;|&nbsp; Date: <b>${today}</b>
+        </td>
+      </tr>
+      <tr><td colspan="8" style="background:#EBF0F7;height:4px;border:none;padding:0;"></td></tr>
+      ${kpiHtml}
+      <tr><td colspan="8" style="background:#EBF0F7;height:4px;border:none;padding:0;"></td></tr>
+      ${headerRow}
+      ${dataRows}
+      ${totalRow}
+      <tr><td colspan="8" style="background:#EBF0F7;height:6px;border:none;padding:0;"></td></tr>
+      ${sigRow}
+    </table>
+    </body></html>`;
+
+  // ── Download as .xls (HTML-in-XLS trick — full border support) ──
+  const blob = new Blob([html], {type:'application/vnd.ms-excel;charset=utf-8'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = `Etoile_${currentBranch.replace(/\s+/g,'_')}_Inventory_${dateShort}.xls`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast(`Excel exported — ${devs.length} devices`, '📊');
+}
+
+function _OLD_exportBranchExcel_unused(){
+  if(!currentBranch) return;
+  const devs = DB[currentBranch];
+  const today = new Date().toLocaleDateString('en-GB', {day:'2-digit',month:'long',year:'numeric'});
+  const dateShort = new Date().toISOString().slice(0,10);
+  const wb = XLSX.utils.book_new();
+
+  // ── Palette ──────────────────────────────────────────────────
+  const C = {
+    dark:      '0D1526', dark2:     '152035', dark3:     '1E293B',
+    gold:      'F5A623', goldLight: 'FEF3CD',
+    blue:      '1E40AF', blueLight: 'DBEAFE',
+    green:     '166534', greenLight:'DCFCE7',
+    purple:    '7C3AED', purpleLight:'EDE9FE',
+    grey1:     'F8FAFC', grey2:     'FFFFFF',
+    greyBord:  'CBD5E1', greyMid:   '475569', greyText:  '94A3B8',
+    textDark:  '0F172A',
+  };
+
+  const CAT_MAP = {
+    'Servers':            {txt:'DC2626', bg:'FEE2E2'},
+    'PCs / Workstations': {txt:'1D4ED8', bg:'DBEAFE'},
+    'POS Systems':        {txt:'7C3AED', bg:'EDE9FE'},
+    'Printers':           {txt:'0891B2', bg:'CFFAFE'},
+    'Scanners':           {txt:'EA580C', bg:'FFEDD5'},
+    'Tablets':            {txt:'059669', bg:'D1FAE5'},
+    'Network Devices':    {txt:'0369A1', bg:'E0F2FE'},
+    'UPS':                {txt:'D97706', bg:'FEF3C7'},
+    'Cameras':            {txt:'4F46E5', bg:'E0E7FF'},
+    'Cash Drawers':       {txt:'B45309', bg:'FEF9C3'},
+    'Scales':             {txt:'4D7C0F', bg:'ECFCCB'},
+    'Biometrics':         {txt:'BE185D', bg:'FCE7F3'},
+    'Other':              {txt:'475569', bg:'F1F5F9'},
+  };
+
+  // ── Style factories ───────────────────────────────────────────
+  const thinB  = (c=C.greyBord) => ({style:'thin',   color:{rgb:c}});
+  const medB   = (c=C.gold)     => ({style:'medium',  color:{rgb:c}});
+  const thickB = (c=C.gold)     => ({style:'thick',   color:{rgb:c}});
+
+  const mkCell = (v, {bold=false,sz=9,color=C.textDark,name='Arial',italic=false,
+                       fillC=null,hAlign='left',vAlign='center',wrap=false,indent=0,
+                       bL=null,bR=null,bT=null,bBot=null,numFmt=null}={}) => {
+    const isNum = typeof v === 'number';
+    const cell  = { t: isNum ? 'n' : 's', v };
+    cell.s = {
+      font: {bold, sz, color:{rgb:color}, name, italic},
+      alignment: {horizontal:hAlign, vertical:vAlign, wrapText:wrap, indent},
+    };
+    if(fillC) cell.s.fill = {patternType:'solid', fgColor:{rgb:fillC}};
+    const brd = {};
+    if(bL)   brd.left   = bL;
+    if(bR)   brd.right  = bR;
+    if(bT)   brd.top    = bT;
+    if(bBot) brd.bottom = bBot;
+    if(Object.keys(brd).length) cell.s.border = brd;
+    if(numFmt) cell.z = numFmt;
+    return cell;
+  };
+
+  // ── Helper: set cell in ws ────────────────────────────────────
+  const set = (ws, addr, cell) => {
+    ws[addr] = cell;
+    // keep !ref up to date
+    const range = XLSX.utils.decode_range(ws['!ref'] || 'A1:A1');
+    const decoded = XLSX.utils.decode_cell(addr);
+    if(decoded.r < range.s.r) range.s.r = decoded.r;
+    if(decoded.c < range.s.c) range.s.c = decoded.c;
+    if(decoded.r > range.e.r) range.e.r = decoded.r;
+    if(decoded.c > range.e.c) range.e.c = decoded.c;
+    ws['!ref'] = XLSX.utils.encode_range(range);
+  };
+
+  // ─────────────────────────────────────────────────────────────
+  //  SHEET 1 — Device Inventory
+  // ─────────────────────────────────────────────────────────────
+  const ws = {};
+  ws['!ref']  = 'A1:G1';
+  ws['!cols'] = [{wch:6},{wch:36},{wch:22},{wch:18},{wch:13},{wch:28},{wch:12}];
+  ws['!rows'] = [];
+  ws['!merges'] = [];
+
+  const COLS = ['A','B','C','D','E','F','G'];
+  let R = 1; // 1-based Excel row
+
+  // ── Row 1: Company banner ─────────────────────────────────────
+  ws['!rows'][R-1] = {hpt:32};
+  COLS.forEach((col,ci) => {
+    const isFirst = ci===0;
+    set(ws, `${col}${R}`, mkCell(
+      isFirst ? '  \u2605  ETOILE GROUP  \u2014  IT Infrastructure Department' : '',
+      { bold:true, sz:13, color:'FFFFFF', fillC:C.dark,
+        hAlign:'left', vAlign:'center', indent:1,
+        bT: thickB(C.gold),
+        bBot: {style:'thin', color:{rgb:'263A55'}},
+        bL: isFirst ? medB(C.gold) : thinB('263A55'),
+        bR: ci===6    ? medB(C.gold) : thinB('263A55'),
+      }
+    ));
+  });
+  ws['!merges'].push({s:{r:R-1,c:0},e:{r:R-1,c:6}});
+  R++;
+
+  // ── Row 2: Subtitle ───────────────────────────────────────────
+  ws['!rows'][R-1] = {hpt:20};
+  COLS.forEach((col,ci) => {
+    set(ws, `${col}${R}`, mkCell(
+      ci===0 ? `  Branch: ${currentBranch}   \u2502   Total Devices: ${devs.length}   \u2502   Date: ${today}` : '',
+      { sz:9, color:C.gold, fillC:C.dark2, hAlign:'left', vAlign:'center',
+        bL: ci===0 ? medB(C.gold) : thinB('263A55'),
+        bR: ci===6 ? medB(C.gold) : thinB('263A55'),
+        bBot: thinB('263A55'),
+      }
+    ));
+  });
+  ws['!merges'].push({s:{r:R-1,c:0},e:{r:R-1,c:6}});
+  R++;
+
+  // ── Row 3: Spacer ─────────────────────────────────────────────
+  ws['!rows'][R-1] = {hpt:6};
+  COLS.forEach(col => set(ws, `${col}${R}`, mkCell('',{fillC:'F0F4F8'})));
+  R++;
+
+  // ── Row 4: KPI boxes ─────────────────────────────────────────
+  const ipsCount   = devs.filter(d=>d.ip).length;
+  const notesCount = devs.filter(d=>d.notes).length;
+  const catsSet    = new Set(devs.map(d=>categorize(d.device)));
+
+  const kpis = [
+    {label:'TOTAL DEVICES',    val:devs.length, txt:C.gold,   bg:C.goldLight,  cols:['A','B']},
+    {label:'WITH IP ADDRESS',  val:ipsCount,    txt:C.blue,   bg:C.blueLight,  cols:['C','D']},
+    {label:'WITH NOTES',       val:notesCount,  txt:C.green,  bg:C.greenLight, cols:['E','F']},
+    {label:'CATEGORIES',       val:catsSet.size,txt:C.purple, bg:C.purpleLight,cols:['G','G']},
+  ];
+  ws['!rows'][R-1] = {hpt:26};
+  kpis.forEach(k => {
+    const [c1,c2] = k.cols;
+    set(ws, `${c1}${R}`, mkCell(`${k.val}  \u2014  ${k.label}`,{
+      bold:true, sz:9, color:k.txt, fillC:k.bg, hAlign:'center', vAlign:'center',
+      bT: {style:'medium', color:{rgb:k.txt}},
+      bBot: thinB(k.txt),
+      bL: thinB(C.greyBord),
+      bR: thinB(C.greyBord),
+    }));
+    if(c2!==c1) {
+      set(ws, `${c2}${R}`, mkCell('',{fillC:k.bg, bT:{style:'medium',color:{rgb:k.txt}}, bBot:thinB(k.txt), bR:thinB(C.greyBord)}));
+      ws['!merges'].push({s:{r:R-1,c:COLS.indexOf(c1)},e:{r:R-1,c:COLS.indexOf(c2)}});
+    }
+  });
+  R++;
+
+  // ── Row 5: Spacer ─────────────────────────────────────────────
+  ws['!rows'][R-1] = {hpt:6};
+  COLS.forEach(col => set(ws, `${col}${R}`, mkCell('',{fillC:'F0F4F8'})));
+  R++;
+
+  // ── Row 6: Table header ───────────────────────────────────────
+  const hdrs = ['No.','Device Name','Category','IP Address','QTY','Serial Number','Notes','Verified'];
+  ws['!rows'][R-1] = {hpt:22};
+  const HDR_ROW = R;
+  hdrs.forEach((h,ci) => {
+    const col = COLS[ci];
+    const isFirst = ci===0, isLast = ci===6;
+    set(ws, `${col}${R}`, mkCell(h,{
+      bold:true, sz:9, color:'FFFFFF', fillC:C.dark3,
+      hAlign: (ci===0||ci===6) ? 'center' : 'left',
+      vAlign:'center', indent: (ci===0||ci===6) ? 0 : 1,
+      bL: thinB('2D3748'), bR: thinB('2D3748'), bT: thinB('2D3748'),
+      bBot: medB(C.gold),
+    }));
+  });
+  R++;
+
+  // ── Data rows ─────────────────────────────────────────────────
+  const DATA_START = R;
+  devs.forEach((dev, i) => {
+    ws['!rows'][R-1] = {hpt:16};
+    const cat    = categorize(dev.device);
+    const catClr = CAT_MAP[cat] || CAT_MAP['Other'];
+    const rowBg  = i%2===0 ? C.grey1 : C.grey2;
+    const ip     = dev.ip    || '';
+    const code   = dev.code  || '';
+    const notes  = dev.notes || '';
+    const bRow   = {bL:thinB(),bR:thinB(),bT:thinB('E8EEF4'),bBot:thinB('E8EEF4')};
+
+    // A — No.
+    set(ws,`A${R}`, mkCell(dev.no,{
+      bold:true, sz:8, color:C.greyText, fillC:'F1F5F9',
+      hAlign:'center', vAlign:'center', ...bRow
+    }));
+    // B — Device Name
+    set(ws,`B${R}`, mkCell(dev.device,{
+      bold:true, sz:9, color:C.textDark, fillC:rowBg,
+      hAlign:'left', vAlign:'center', wrap:true, indent:1, ...bRow
+    }));
+    // C — Category
+    set(ws,`C${R}`, mkCell(cat,{
+      bold:true, sz:8, color:catClr.txt, fillC:catClr.bg,
+      hAlign:'center', vAlign:'center', ...bRow
+    }));
+    // D — IP Address
+    set(ws,`D${R}`, mkCell(ip||'\u2014',{
+      bold:!!ip, sz:8, name:'Courier New',
+      color: ip ? '0369A1' : C.greyText,
+      fillC: ip ? 'E0F2FE' : rowBg,
+      hAlign:'center', vAlign:'center', ...bRow
+    }));
+    // E — QTY
+    set(ws,`E${R}`, mkCell(code||'\u2014',{
+      sz:8, color: code ? C.textDark : C.greyText, fillC:rowBg,
+      hAlign:'center', vAlign:'center', ...bRow
+    }));
+    // F — Notes
+    set(ws,`F${R}`, mkCell(notes||'\u2014',{
+      sz:8, italic:!!notes,
+      color: notes ? C.textDark : C.greyText,
+      fillC: notes ? C.goldLight : rowBg,
+      hAlign:'left', vAlign:'center', wrap:true, indent:1, ...bRow
+    }));
+    // G — Verified (empty checkbox area)
+    set(ws,`G${R}`, mkCell('',{fillC:rowBg, hAlign:'center', vAlign:'center', ...bRow}));
+    R++;
+  });
+  const DATA_END = R - 1;
+
+  // ── Totals row ────────────────────────────────────────────────
+  ws['!rows'][R-1] = {hpt:20};
+  const TOTAL_ROW = R;
+  const totStyle = {bold:true, sz:10, color:'FFFFFF', fillC:C.dark3,
+    bT:medB(C.gold), bBot:medB(C.gold)};
+
+  set(ws,`A${R}`, mkCell(`TOTAL : ${devs.length} devices`,{
+    ...totStyle, hAlign:'left', indent:1,
+    bL:medB(C.gold), bR:thinB()
+  }));
+  ws['!merges'].push({s:{r:R-1,c:0},e:{r:R-1,c:1}});
+  set(ws,`B${R}`, mkCell('',{fillC:C.dark3, bT:medB(C.gold), bBot:medB(C.gold)}));
+
+  set(ws,`C${R}`, mkCell(`IPs: ${ipsCount}`,{...totStyle, hAlign:'center'}));
+  set(ws,`D${R}`, mkCell(`Notes: ${notesCount}`,{...totStyle, hAlign:'center'}));
+  set(ws,`E${R}`, mkCell(`Categories: ${catsSet.size}`,{...totStyle, hAlign:'center', color:C.gold}));
+  ws['!merges'].push({s:{r:R-1,c:4},e:{r:R-1,c:6}});
+  set(ws,`F${R}`, mkCell('',{fillC:C.dark3, bT:medB(C.gold), bBot:medB(C.gold)}));
+  set(ws,`G${R}`, mkCell('',{fillC:C.dark3, bT:medB(C.gold), bBot:medB(C.gold), bR:medB(C.gold)}));
+  R++;
+
+  // ── Spacer ────────────────────────────────────────────────────
+  ws['!rows'][R-1] = {hpt:10};
+  R++;
+
+  // ── Signature block ───────────────────────────────────────────
+  const sigLabels = ['PREPARED BY','REVIEWED BY','APPROVED BY','REPORT DATE'];
+  const sigVals   = ['','','',today];
+  const sigColPairs = [['A','B'],['C','D'],['E','F'],['G','G']];
+
+  // Label row
+  ws['!rows'][R-1] = {hpt:15};
+  sigColPairs.forEach(([c1,c2],si) => {
+    const isFirst=si===0, isLast=si===3;
+    set(ws,`${c1}${R}`, mkCell(sigLabels[si],{
+      bold:true, sz:7, color:'FFFFFF', fillC:C.dark3,
+      hAlign:'center', vAlign:'center',
+      bT:medB(C.gold), bBot:thinB(C.greyBord),
+      bL: isFirst ? medB(C.gold) : thinB(C.greyBord),
+      bR: isLast  ? medB(C.gold) : thinB(C.greyBord),
+    }));
+    if(c2!==c1){
+      set(ws,`${c2}${R}`, mkCell('',{
+        fillC:C.dark3, bT:medB(C.gold), bBot:thinB(C.greyBord),
+        bR: isLast ? medB(C.gold) : thinB(C.greyBord)
+      }));
+      ws['!merges'].push({s:{r:R-1,c:COLS.indexOf(c1)},e:{r:R-1,c:COLS.indexOf(c2)}});
+    }
+  });
+  R++;
+
+  // Value row
+  ws['!rows'][R-1] = {hpt:32};
+  sigColPairs.forEach(([c1,c2],si) => {
+    const isFirst=si===0, isLast=si===3;
+    const val = sigVals[si];
+    set(ws,`${c1}${R}`, mkCell(val,{
+      bold:!!val, sz:9, color:val?C.gold:C.greyText, fillC:C.grey1,
+      hAlign:'center', vAlign:'bottom',
+      bT:thinB(C.greyBord), bBot:medB(C.dark3),
+      bL: isFirst ? medB(C.gold) : thinB(C.greyBord),
+      bR: isLast  ? medB(C.gold) : thinB(C.greyBord),
+    }));
+    if(c2!==c1){
+      set(ws,`${c2}${R}`, mkCell('',{
+        fillC:C.grey1, bT:thinB(C.greyBord), bBot:medB(C.dark3),
+        bR: isLast ? medB(C.gold) : thinB(C.greyBord)
+      }));
+      ws['!merges'].push({s:{r:R-1,c:COLS.indexOf(c1)},e:{r:R-1,c:COLS.indexOf(c2)}});
+    }
+  });
+  R++;
+
+  // ── Print settings ────────────────────────────────────────────
+  ws['!printHeader'] = `&L&"Arial,Bold"&10ETOILE GROUP&C&"Arial,Bold"&10Device Inventory \u2014 ${currentBranch}&R&"Arial"&9${today}`;
+  ws['!printFooter'] = `&L&"Arial"&8Confidential \u2014 For Internal Use Only&C&"Arial"&8Page &P of &N&R&"Arial"&8Branch: ${currentBranch}`;
+
+  ws['!pageSetup'] = {
+    paperSize: 9,          // A4
+    orientation: 'portrait',
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+    scale: 100,
+    horizontalDpi: 300,
+    verticalDpi: 300,
+  };
+  ws['!margins'] = {left:0.5,right:0.5,top:0.9,bottom:0.7,header:0.3,footer:0.3};
+
+  ws['!freeze'] = {xSplit:0, ySplit:HDR_ROW, topLeftCell:`A${HDR_ROW+1}`, activePane:'bottomLeft'};
+  ws['!autofilter'] = {ref:`A${HDR_ROW}:G${DATA_END}`};
+
+  XLSX.utils.book_append_sheet(wb, ws, 'Device Inventory');
+
+  // ─────────────────────────────────────────────────────────────
+  //  SHEET 2 — Category Summary
+  // ─────────────────────────────────────────────────────────────
+  const ws2 = {};
+  ws2['!ref']   = 'A1:D1';
+  ws2['!cols']  = [{wch:28},{wch:12},{wch:14},{wch:22}];
+  ws2['!rows']  = [];
+  ws2['!merges']= [];
+
+  let R2 = 1;
+
+  // Banner
+  ws2['!rows'][R2-1] = {hpt:30};
+  ['A','B','C','D'].forEach((col,ci) => {
+    set(ws2,`${col}${R2}`, mkCell(
+      ci===0 ? '  \u2605  ETOILE GROUP \u2014 Category Summary' : '',
+      {bold:true, sz:13, color:'FFFFFF', fillC:C.dark,
+       hAlign:'left', vAlign:'center', indent:1,
+       bT:thickB(C.gold),
+       bL:ci===0?medB(C.gold):thinB('263A55'),
+       bR:ci===3?medB(C.gold):thinB('263A55'),
+       bBot:thinB('263A55')}
+    ));
+  });
+  ws2['!merges'].push({s:{r:0,c:0},e:{r:0,c:3}});
+  R2++;
+
+  // Subtitle
+  ws2['!rows'][R2-1] = {hpt:18};
+  ['A','B','C','D'].forEach((col,ci) => {
+    set(ws2,`${col}${R2}`, mkCell(
+      ci===0 ? `  Branch: ${currentBranch}   |   Total: ${devs.length} devices   |   ${today}` : '',
+      {sz:9, color:C.gold, fillC:C.dark2, hAlign:'left', vAlign:'center',
+       bL:ci===0?medB(C.gold):thinB('263A55'),
+       bR:ci===3?medB(C.gold):thinB('263A55'),
+       bBot:thinB('263A55')}
+    ));
+  });
+  ws2['!merges'].push({s:{r:1,c:0},e:{r:1,c:3}});
+  R2++;
+
+  // Spacer
+  ws2['!rows'][R2-1] = {hpt:6};
+  ['A','B','C','D'].forEach(col => set(ws2,`${col}${R2}`,mkCell('',{fillC:'F0F4F8'})));
+  R2++;
+
+  // Header
+  ws2['!rows'][R2-1] = {hpt:20};
+  ['Device Category','Count','% of Total','Distribution'].forEach((h,ci) => {
+    const col = ['A','B','C','D'][ci];
+    set(ws2,`${col}${R2}`, mkCell(h,{
+      bold:true, sz:9, color:'FFFFFF', fillC:C.dark3,
+      hAlign:'center', vAlign:'center',
+      bL:thinB('2D3748'), bR:thinB('2D3748'),
+      bT:thinB('2D3748'), bBot:medB(C.gold),
+    }));
+  });
+  R2++;
+
+  // Category data
+  const catCount = {};
+  devs.forEach(d => { const c=categorize(d.device); catCount[c]=(catCount[c]||0)+1; });
+  const catSorted = Object.entries(catCount).sort((a,b)=>b[1]-a[1]);
+  const total = devs.length || 1;
+  const maxCnt = catSorted[0]?.[1] || 1;
+
+  catSorted.forEach(([cat, cnt], i) => {
+    ws2['!rows'][R2-1] = {hpt:18};
+    const clr    = CAT_MAP[cat] || CAT_MAP['Other'];
+    const rowBg  = i%2===0 ? C.grey1 : C.grey2;
+    const pct    = cnt / total;
+    const barLen = Math.round(pct * 20);
+    const bar    = '\u2588'.repeat(barLen) + '\u2591'.repeat(20-barLen);
+    const bRow2  = {bL:thinB(),bR:thinB(),bT:thinB('E8EEF4'),bBot:thinB('E8EEF4')};
+
+    set(ws2,`A${R2}`, mkCell(cat,{bold:true,sz:9,color:clr.txt,fillC:clr.bg,hAlign:'left',vAlign:'center',indent:1,...bRow2}));
+    set(ws2,`B${R2}`, mkCell(cnt,{bold:true,sz:11,color:clr.txt,fillC:rowBg,hAlign:'center',vAlign:'center',...bRow2}));
+    set(ws2,`C${R2}`, mkCell(parseFloat((pct*100).toFixed(1))+'%',{sz:9,color:C.greyMid,fillC:rowBg,hAlign:'center',vAlign:'center',...bRow2}));
+    set(ws2,`D${R2}`, mkCell(bar,{sz:7,color:clr.txt,fillC:clr.bg,hAlign:'left',vAlign:'center',...bRow2}));
+    R2++;
+  });
+
+  // Total row
+  ws2['!rows'][R2-1] = {hpt:20};
+  const totStyle2 = {bold:true, sz:10, color:'FFFFFF', fillC:C.dark,
+    bT:medB(C.gold), bBot:medB(C.gold)};
+  set(ws2,`A${R2}`, mkCell('TOTAL',{...totStyle2, hAlign:'left', indent:1, bL:medB(C.gold), bR:thinB()}));
+  set(ws2,`B${R2}`, mkCell(devs.length,{...totStyle2, sz:12, color:C.gold, hAlign:'center', bR:thinB()}));
+  set(ws2,`C${R2}`, mkCell('100%',{...totStyle2, hAlign:'center', bR:thinB()}));
+  set(ws2,`D${R2}`, mkCell('',{fillC:C.dark, bT:medB(C.gold), bBot:medB(C.gold), bR:medB(C.gold)}));
+
+  ws2['!pageSetup'] = {paperSize:9, orientation:'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0};
+  ws2['!margins']   = {left:0.5,right:0.5,top:0.9,bottom:0.7,header:0.3,footer:0.3};
+
+  XLSX.utils.book_append_sheet(wb, ws2, 'Category Summary');
+
+  // ── Download ──────────────────────────────────────────────────
+  const filename = `Etoile_${currentBranch.replace(/\s+/g,'_')}_Inventory_${dateShort}.xlsx`;
+  XLSX.writeFile(wb, filename, {bookType:'xlsx', type:'binary', cellStyles:true});
+  toast(`Excel exported \u2014 ${devs.length} devices`, '\uD83D\uDCCA');
+} // end _OLD_exportBranchExcel_unused
+
+// ════════ EXPORT CSV ════════
+function exportBranchCSV(){
+  if(!currentBranch) return;
+  const devs = DB[currentBranch];
+  const rows = [['No.','Device Name','IP Address','QTY','Serial Number','Notes','Category']];
+  devs.forEach(d=>rows.push([d.no, d.device, d.ip||'', d.qty||'1', d.serial||'', d.notes||'', categorize(d.device)]));
+  const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.download = `${currentBranch}_devices.csv`;
+  a.click();
+  toast(`Exported ${devs.length} devices`,'⬇️');
+}
+
+// ════════ UTILS ════════
+function esc(s){ return s.replace(/'/g,"\\'"); }
+
+// ════════ INIT ════════
+renderOverview();
+// Rebuild bubble chart on window resize
+let resizeTimer;
+window.addEventListener('resize',()=>{
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(()=>{
+    if(document.getElementById('page-overview').classList.contains('active')) initBubbles();
+  },250);
+});
+</script>
+  <!-- ── FOOTER CREDIT ── -->
+  <div class="footer-credit no-print">
+    <div class="fc-left">
+      <div class="fc-avatar-wrap">
+        <div class="fc-avatar-ring"></div>
+        <div class="fc-avatar">✦</div>
+      </div>
+      <div class="fc-info">
+        <div class="fc-built">Designed &amp; Created by</div>
+        <div class="fc-name">Walid Samir</div>
+        <div class="fc-sub">IT Systems <span>·</span> Dashboard Architecture <span>·</span> Device Inventory</div>
+      </div>
+    </div>
+    <div class="fc-right">
+      <span class="fc-tag fc-tag-gold">🏆 IT Dashboard</span>
+      <span class="fc-tag fc-tag-blue">⚙️ Device Inventory System</span>
+      <span class="fc-tag fc-tag-purple">✦ Étoile Group</span>
+      <span class="fc-copy"><em>©</em> 2025 Walid Samir · All Rights Reserved</span>
+    </div>
+  </div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</body>
+</html>
